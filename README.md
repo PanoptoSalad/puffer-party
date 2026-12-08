@@ -12,7 +12,13 @@ number of ruptures, rounds run longer than they would if misses were punished
 25 prompts, 1,568 accepted answers, forgiving spelling, five bots, and
 peer-to-peer multiplayer with no server.
 
-## Put it on the web
+## It is live
+
+**https://panoptosalad.github.io/puffer-party/**
+
+Anyone you send that to can play. To update it, replace `index.html` and push.
+
+## How it got there
 
 The whole game is one file. There is nothing to build and nothing to install.
 
@@ -59,15 +65,20 @@ Open `https://<your-url>/?admin=krill` and an **Admin** button appears, where
 you can change the timer, the lives, the number of rounds, and add answers to
 any prompt.
 
-**Change that word before you share the link.** It is on one line near the top
-of the script in `index.html`:
+It is on one line near the top of the script in `index.html`:
 
 ```js
 const ADMIN_WORD="krill";
 ```
 
-Without the word the Admin button never appears, so whoever you send the plain
-link to cannot edit your settings or your answer bank.
+**This keeps honest guests out, and nobody else.** GitHub Pages is only free on
+a public repository, so anyone can read `index.html` and find the word. Changing
+it does not help — whatever you change it to is just as readable. Treat the
+admin screen as unlocked to anyone who looks, and do not put anything in there
+you would mind a stranger changing.
+
+If you want it genuinely private, the options are a private repository with
+GitHub Pages (needs a paid plan) or a host that can keep a password.
 
 Settings and any answers you add are saved in **that browser only**
 (localStorage). They do not follow you to another device, and other players do
