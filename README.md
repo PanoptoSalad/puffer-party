@@ -115,7 +115,56 @@ off-sheet answer is simply counted wrong, as it would be in any pub quiz.
 Everything else — all 1,568 answers, the forgiving matching, the bots, the
 artwork, multiplayer — works exactly the same in both places.
 
-## Editing the questions
+## Changing the questions
+
+Open the admin screen and everything is editable there — the built-in prompts
+included. Each one has **Edit**, **Set aside** (so the game stops asking it
+without deleting it) and, once you have changed it, **Revert**. Prompts you add
+yourself also get **Remove**.
+
+The editor is a category, the question, and one answer a line:
+
+```
+EGFR | s
+PD-L1 | s | pdl1
+CAR | d | chimeric antigen receptor
+Dronpa | k
+```
+
+The tier is optional and defaults to schooler. Aliases are rarely worth adding
+— the matcher already forgives typos, abbreviations, acronyms and plurals. As
+you type it tells you how many answers you have, warns if the same one appears
+twice, and warns if two answers are so alike that one of them could never be
+said (which quietly makes a round poorer).
+
+**An edit never destroys the original.** The built-in bank stays where it is;
+your change sits on top of it, so Revert always works.
+
+### Doing it in bulk
+
+The last card on the admin screen holds **the whole bank as text** — every
+prompt in the same shape, ready to copy or download:
+
+```
+# zhou | Name a journal the Zhou Lab has published in.
+Nature | s
+Nature Chemical Biology | s | nat chem biol
+
+# boston | Name a T stop.
+Park Street | s
+Kendall/MIT | s | kendall
+```
+
+Keep that file as a backup, edit it in any text editor, and paste it back into
+the import box. A block whose question matches one already there replaces it;
+anything else is added. It checks before it changes anything and tells you the
+line number if something is wrong. Add `[off]` after a question to set it aside.
+
+On claude.ai your edits are shared with everyone who opens the link. On your
+own site they are saved in your browser, so they stay on the machine you host
+from — which is the machine running the game anyway.
+
+## Editing the file directly
 
 The answer bank is the `PROMPTS` array near the top of the script. Each entry:
 

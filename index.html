@@ -125,6 +125,17 @@ h2{font-size:clamp(13px,2.6vw,17px);margin:6px 0 10px}
 .refrow strong{color:var(--fg);display:block;margin-bottom:3px}
 .refkeep{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-top:9px}
 .refkeep .muted{font-size:11.5px}
+/* ---- the bank editor ---- */
+.qbtns{display:flex;gap:6px;flex-wrap:wrap;flex:none;align-items:flex-start}
+.qrow.qoff{opacity:.5}
+.badge{display:inline-block;margin-left:7px;padding:2px 6px;font-size:10px;letter-spacing:.06em;
+  text-transform:uppercase;border:2px solid var(--line);color:var(--muted);vertical-align:1px}
+.badge.add{border-color:#2f6d58;color:var(--green)}
+.badge.off{border-color:#6d4a2f;color:var(--amber)}
+.card.editor{border-color:var(--amber)}
+.warn{margin-top:8px;padding:8px 10px;border-left:3px solid var(--amber);
+  background:rgba(255,204,77,.07);color:#ffd98a;font-size:12px;line-height:1.5}
+#ioOut,#ioIn{font-size:11.5px;line-height:1.5}
 /* ---- multiplayer ---- */
 .modebar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
 .codebox{display:flex;gap:9px;margin:18px 0 14px}
@@ -2373,7 +2384,8 @@ const DEFAULTS={secs:25,lives:3,rounds:8,busts:2,ref:1,bots:1};
 const S={
   screen:"lobby",players:[],order:[],turnPtr:0,roundIdx:0,
   prompt:null,found:[],busts:0,custom:[],db:null,canEdit:false,
-  extras:{},ref:{},lastReject:null,resumeId:null,
+  extras:{},ref:{},over:{},lastReject:null,resumeId:null,
+  editing:null,bankMsg:"",ioMsg:"",
   mode:"solo",seats:[],gs:null,myName:"",netErr:"",netReady:false,
   joinErr:"",joining:false,turnEnds:0,
   timerId:null,t0:0,feedback:null,waiting:false,
@@ -2387,6 +2399,10 @@ const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()
    settings live in this browser and the admin screen is unlocked by a word
    in the address. Change ADMIN_WORD before you put this on the web.      */
 const ADMIN_WORD="krill";
+/* Inside the claude.ai artifact viewer a page cannot hand the viewer a file:
+   a download link there does nothing at all, which is worse than not offering
+   it. On a plain web host it works, so the button is shown only there. */
+const CAN_SAVE_FILE = (typeof window.claude==="undefined");
 const LS={
   get(k,d){ try{const v=localStorage.getItem("puffer:"+k); return v?JSON.parse(v):d;}catch(e){ return d; } },
   set(k,v){ try{ localStorage.setItem("puffer:"+k,JSON.stringify(v)); }catch(e){} }
@@ -2394,7 +2410,13 @@ const LS={
 function urlAdmin(){
   try{ return new URLSearchParams(location.search).get("admin")===ADMIN_WORD; }catch(e){ return false; }
 }
-const pool=()=>PROMPTS.concat(S.custom);
+/* what the game may actually ask: everything not set aside, and if somebody
+   sets aside the lot, everything again rather than a game with no questions */
+const pool=()=>{
+  const all=PROMPTS.concat(S.custom);
+  const on=all.filter(p=>!p.off&&p.answers&&p.answers.length>=3);
+  return on.length?on:all;
+};
 /* someone whose phone dropped out is skipped, but keeps the score they made */
 const alive=()=>S.players.filter(p=>p.lives>0&&!p.gone);
 const remaining=()=>S.prompt.answers.filter(x=>!S.found.some(f=>f.a===x.a));
@@ -2763,7 +2785,7 @@ async function askReferee(p,t){
     if(!nameFitsTyped(name,t))
       return resolveTurn(p,t,"wrong",null,null,false,"the referee could not pin that down");
     const entry={a:name,tier:"d",alt:t.toLowerCase()===name.toLowerCase()?[]:[t],ref:true};
-    addRefAnswer(S.prompt.prompt,entry);
+    addRefAnswer(S.prompt.key,entry);
     return resolveTurn(p,t,"ok",entry,name.toLowerCase()===t.toLowerCase()?null:t,true);
   }
   const why = v&&v.why ? String(v.why).slice(0,70)
@@ -2839,7 +2861,7 @@ function resolveTurn(p,text,kind,hit,corrected,byRef,why){
        it and they can try something else. */
     let overrule="";
     if(kind==="wrong" && S.canEdit && text && text.trim().length>1){
-      S.lastReject={pid:p.id,text:text.trim(),prompt:S.prompt.prompt,key:fbKey+1};
+      S.lastReject={pid:p.id,text:text.trim(),prompt:S.prompt.key,key:fbKey+1};
       overrule=`<div class="overrule"><span>That should have counted?</span>
         <select id="ovTier" aria-label="Tier">${Object.values(TIER).map(t=>`<option value="${t.key}"${t.key==="r"?" selected":""}>${t.label} · ${t.pts}</option>`).join("")}</select>
         <button class="btn ghost small" id="ovBtn">Accept it</button></div>`;
@@ -2912,15 +2934,43 @@ function addAnswerTo(promptText,entry){
   else LS.set("extras",S.extras);
 }
 const extraId=s=>("p"+Array.from(s).reduce((h,c)=>((h*31+c.charCodeAt(0))|0),7)).replace("-","n");
-function applyExtras(){
+/* Every prompt keeps a key that never changes, so an edit to its wording does
+   not orphan the answers the referee or an admin has already hung off it.
+   For a built-in that key is the wording it shipped with; for an added one it
+   is its id. Everything stored about a prompt is filed under that key.     */
+const BASE_KEYS   = PROMPTS.map(p=>p.prompt);
+const BASE_PROMPT = PROMPTS.map(p=>p.prompt);
+const BASE_CAT    = PROMPTS.map(p=>p.cat);
+
+function applyBank(){
   PROMPTS.forEach((p,i)=>{
-    const base=BASE_ANSWERS[i];
-    const add=(S.extras[p.prompt]||[]).concat(S.ref[p.prompt]||[]);
+    const key=BASE_KEYS[i], o=S.over[key]||{};
+    p.key=key;
+    p.prompt = o.prompt || BASE_PROMPT[i];
+    p.cat    = CATS[o.cat] ? o.cat : BASE_CAT[i];
+    p.off    = !!o.off;
+    p.edited = !!(o.prompt||o.cat||o.answers);
+    const base = Array.isArray(o.answers) ? o.answers : BASE_ANSWERS[i];
     const out=base.slice();
-    add.forEach(e=>{ if(!out.some(b=>b.a.toLowerCase()===e.a.toLowerCase())) out.push(e); });
+    (S.extras[key]||[]).concat(S.ref[key]||[]).forEach(e=>{
+      if(!out.some(b=>b.a.toLowerCase()===e.a.toLowerCase())) out.push(e);
+    });
     p.answers=out;
   });
+  S.custom.forEach(c=>{
+    c.key=c.id;
+    const base=Array.isArray(c.src)?c.src:(c.src=c.answers.slice());
+    const out=base.slice();
+    (S.extras[c.id]||[]).concat(S.ref[c.id]||[]).forEach(e=>{
+      if(!out.some(b=>b.a.toLowerCase()===e.a.toLowerCase())) out.push(e);
+    });
+    c.answers=out;
+  });
 }
+const applyExtras=applyBank;          /* the old name, still called in places */
+/* every prompt in one list, in the order the admin screen shows them */
+const bank=()=>PROMPTS.concat(S.custom);
+const byKey=k=>bank().find(p=>p.key===k)||null;
 function endRound(){clearInterval(S.timerId);S.screen="between";render();}
 
 function betweenView(el){
@@ -3009,35 +3059,6 @@ function adminView(el){
       <button class="btn ghost" id="resetSet">Reset to defaults</button>
       <span class="note px" id="setMsg"></span></div>`:""}
   </div>
-  ${can?`<div class="card">
-    <div class="eyebrow" style="margin-bottom:14px">Add a prompt</div>
-    <div class="stack" style="gap:12px">
-      <div class="grid2">
-        <div class="field"><label for="pcat">Category</label><select id="pcat">${Object.entries(CATS).map(([k,c2])=>`<option value="${k}">${c2.label}</option>`).join("")}</select></div>
-        <div class="field"><label for="ptext">Prompt</label><input type="text" id="ptext" placeholder="Name a reagent the lab orders by the crate."></div>
-      </div>
-      <div class="field"><label for="plist">Answers — one per line: <code>answer | tier | alias, alias</code></label>
-        <textarea id="plist" rows="9" spellcheck="false" placeholder="EGFR | s
-PD-L1 | s | pdl1
-CD20 | r
-CAR | d | chimeric antigen receptor
-Dronpa | k"></textarea></div>
-      <p class="note">Tiers: <code>s</code> schooler 100 · <code>r</code> rare 250 · <code>d</code> deep cut 600 · <code>k</code> krillion 1200.</p>
-      <div><button class="btn go" id="saveP">Add</button> <span class="note px" id="saveMsg"></span></div>
-    </div>
-  </div>`:""}
-  ${can?`<div class="card">
-    <div class="eyebrow" style="margin-bottom:14px">Add answers to a prompt that already exists</div>
-    <p class="note">Someone said something right that the list did not have? Put it in here and it counts from now on. You can also do it mid-game: a wrong answer gets an <strong>Accept it</strong> button.</p>
-    <div class="stack" style="gap:12px;margin-top:14px">
-      <div class="field"><label for="exSel">Prompt</label>
-        <select id="exSel">${PROMPTS.map((p,i)=>`<option value="${i}">${esc(CATS[p.cat].label)} — ${esc(p.prompt)} (${p.answers.length})</option>`).join("")}</select></div>
-      <div class="field"><label for="exList">New answers — one per line: <code>answer | tier | alias, alias</code></label>
-        <textarea id="exList" rows="6" spellcheck="false" placeholder="Kendall Square | r
-the Longwood shuttle | d | the m2, m2 shuttle"></textarea></div>
-      <div><button class="btn go" id="saveEx">Add to this prompt</button> <span class="note px" id="exMsg"></span></div>
-    </div>
-  </div>`:""}
   ${(function(){
     const rows=Object.entries(S.ref).filter(([,l])=>l&&l.length);
     const n=rows.reduce((s,[,l])=>s+l.length,0);
@@ -3045,7 +3066,7 @@ the Longwood shuttle | d | the m2, m2 shuttle"></textarea></div>
     <div class="eyebrow" style="margin-bottom:10px">Let through by the referee tonight (${n})</div>
     <p class="note">These counted when they were typed, but they are not in the bank — the referee
     judged them in a second and cannot check itself. ${can?"Keep the ones that are right and they become real answers; the rest disappear when this page closes.":"Only the owner can keep these."}</p>
-    ${n?rows.map(([pr,list])=>`<div class="qrow"><div class="t"><strong>${esc(pr)}</strong>
+    ${n?rows.map(([pr,list])=>`<div class="qrow"><div class="t"><strong>${esc((byKey(pr)||{}).prompt||pr)}</strong>
       ${list.map(e=>`<div class="refkeep">
         <span class="ans d" style="animation:none">${esc(e.a)}</span>
         ${e.alt&&e.alt.length?`<span class="muted">typed as “${esc(e.alt[0])}”</span>`:""}
@@ -3054,21 +3075,60 @@ the Longwood shuttle | d | the m2, m2 shuttle"></textarea></div>
       </div>`).join("")}</div></div>`).join("")
       :`<p class="note" style="margin-top:12px">Nothing yet.</p>`}
   </div>`;})()}
+  ${can?bankEditorHTML():""}
   <div class="card">
-    <div class="eyebrow" style="margin-bottom:10px">Added prompts (${S.custom.length})</div>
-    ${S.custom.length?S.custom.map(p=>`<div class="qrow">
-      <span class="pill ${CATS[p.cat].cls}">${CATS[p.cat].label}</span>
-      <div class="t"><strong>${esc(p.prompt)}</strong><br><span class="muted">${p.answers.length} answers · ${esc(p.answers.slice(0,4).map(a=>a.a).join(", "))}${p.answers.length>4?"…":""}</span></div>
-      ${can?`<button class="btn ghost small" data-del="${esc(p.id||"")}">Remove</button>`:""}
-    </div>`).join(""):`<p class="note">Nothing added yet.</p>`}
+    <div class="eyebrow" style="margin-bottom:10px">The question bank (${bank().length})</div>
+    <p class="note">${can?"Edit any of them — the built-in ones too. An edit never destroys the original, so you can always put it back.":"Read-only — only the owner can change these."}</p>
+    ${can?`<div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
+      <button class="btn go" id="newQ">Add a prompt</button>
+      <span class="note px" id="bankMsg">${esc(S.bankMsg||"")}</span></div>`:""}
+    <div style="margin-top:16px">
+    ${Object.entries(CATS).map(([k,c2])=>{
+      const rows=bank().filter(p=>p.cat===k);
+      if(!rows.length) return "";
+      return `<details style="margin-bottom:8px" ${S.editing&&rows.some(p=>p.key===S.editing.key)?"open":""}>
+        <summary>${c2.label} · ${rows.length}</summary>
+        ${rows.map(p=>`<div class="qrow ${p.off?"qoff":""}">
+          <div class="t">
+            <strong>${esc(p.prompt)}</strong>
+            ${p.edited?`<span class="badge">edited</span>`:""}
+            ${BASE_KEYS.indexOf(p.key)<0?`<span class="badge add">added</span>`:""}
+            ${p.off?`<span class="badge off">set aside</span>`:""}
+            <br><span class="muted">${p.answers.length} answers · ${esc(p.answers.slice(0,5).map(a=>a.a).join(", "))}${p.answers.length>5?"…":""}</span>
+          </div>
+          ${can?`<div class="qbtns">
+            <button class="btn ghost small" data-edit="${esc(p.key)}">Edit</button>
+            <button class="btn ghost small" data-off="${esc(p.key)}">${p.off?"Use":"Set aside"}</button>
+            ${p.edited?`<button class="btn ghost small" data-reset="${esc(p.key)}">Revert</button>`:""}
+            ${BASE_KEYS.indexOf(p.key)<0?`<button class="btn ghost small" data-del="${esc(p.key)}">Remove</button>`:""}
+          </div>`:""}
+        </div>`).join("")}
+      </details>`;}).join("")}
+    </div>
   </div>
-  <div class="card">
-    <div class="eyebrow" style="margin-bottom:10px">Built-in prompts (${PROMPTS.length})</div>
-    ${Object.entries(CATS).map(([k,c2])=>`<details style="margin-bottom:8px"><summary>${c2.label} · ${PROMPTS.filter(p=>p.cat===k).length}</summary>
-      ${PROMPTS.filter(p=>p.cat===k).map(p=>`<div class="qrow"><div class="t"><strong>${esc(p.prompt)}</strong>
-        <div class="catch" style="margin-top:7px">${p.answers.map(a=>`<span class="ans ${a.tier}" style="font-size:11px;padding:3px 7px;animation:none">${esc(a.a)}</span>`).join("")}</div></div></div>`).join("")}
-    </details>`).join("")}
-  </div>`;
+  ${can?`<div class="card">
+    <div class="eyebrow" style="margin-bottom:10px">The whole bank as text</div>
+    <p class="note">Every prompt in one box, in the same shape the editor uses. Copy it into a file
+    to keep a spare, work on it in a real text editor, then paste it back. A block whose question
+    matches one already here replaces it; anything else is added.</p>
+    <div class="field" style="margin-top:14px"><label for="ioOut">Copy out</label>
+      <textarea id="ioOut" rows="8" spellcheck="false" readonly></textarea></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px">
+      <button class="btn ghost small" id="ioCopy">Copy to clipboard</button>
+      ${CAN_SAVE_FILE?`<button class="btn ghost small" id="ioFile">Download as a file</button>`:""}
+    </div>
+    ${CAN_SAVE_FILE?"":`<p class="note" style="margin:-8px 0 16px">Saving straight to a file is not something this page is allowed to do here — copy it into a file yourself. On your own site the button appears.</p>`}
+    <div class="field"><label for="ioIn">Paste back in</label>
+      <textarea id="ioIn" rows="6" spellcheck="false" placeholder="# zhou | Name a journal the Zhou Lab has published in.
+Nature | s
+Nature Chemical Biology | s | nat chem biol
+Molecular Cell | r"></textarea></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <button class="btn go" id="ioGo">Check and import</button>
+      <span class="note px" id="ioMsg">${esc(S.ioMsg||"")}</span>
+    </div>
+    <div id="ioErrs"></div>
+  </div>`:""}`;
   if(can){
     document.getElementById("saveSet").onclick=saveSettings;
     document.getElementById("resetSet").onclick=()=>{
@@ -3078,9 +3138,50 @@ the Longwood shuttle | d | the m2, m2 shuttle"></textarea></div>
       });
       saveSettings();
     };
-    const sp=document.getElementById("saveP"); if(sp) sp.onclick=savePrompt;
-    const sx=document.getElementById("saveEx"); if(sx) sx.onclick=saveExtras;
-    el.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>delPrompt(b.dataset.del));
+    const nq=document.getElementById("newQ"); if(nq) nq.onclick=()=>openEditor(null);
+    el.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>openEditor(b.dataset.edit));
+    el.querySelectorAll("[data-off]").forEach(b=>b.onclick=()=>togglePrompt(b.dataset.off));
+    el.querySelectorAll("[data-reset]").forEach(b=>b.onclick=()=>revertPrompt(b.dataset.reset));
+    el.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>removePrompt(b.dataset.del));
+    if(S.editing){
+      document.getElementById("edSave").onclick=saveEditor;
+      document.getElementById("edCancel").onclick=closeEditor;
+      const rv=document.getElementById("edRevert");
+      if(rv) rv.onclick=()=>revertPrompt(S.editing.key);
+      const ta=document.getElementById("edList");
+      ta.addEventListener("input",edCheck);
+      edCheck();
+    }
+    const io=document.getElementById("ioOut");
+    if(io){
+      io.value=bankToText();
+      document.getElementById("ioCopy").onclick=async()=>{
+        const m=document.getElementById("ioMsg");
+        try{ await navigator.clipboard.writeText(io.value); m.textContent="COPIED"; }
+        catch(e){ io.select(); m.textContent="SELECTED — PRESS COPY"; }
+      };
+      const fb=document.getElementById("ioFile");
+      if(fb) fb.onclick=()=>{
+        const m=document.getElementById("ioMsg");
+        try{
+          const a=document.createElement("a");
+          a.href=URL.createObjectURL(new Blob([io.value],{type:"text/plain"}));
+          a.download="puffer-party-bank.txt";
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+          m.textContent="DOWNLOADED";
+        }catch(e){ m.textContent="COPY IT INSTEAD"; }
+      };
+      document.getElementById("ioGo").onclick=async()=>{
+        const m=document.getElementById("ioMsg"), eb=document.getElementById("ioErrs");
+        m.textContent="CHECKING…"; eb.innerHTML="";
+        const res=await importBankText(document.getElementById("ioIn").value);
+        m.textContent=res.msg;
+        if(res.errs.length)
+          eb.innerHTML=`<div class="warn">${res.errs.slice(0,8).map(esc).join("<br>")}${res.errs.length>8?"<br>…":""}</div>`;
+        else { S.ioMsg=res.msg; document.getElementById("ioIn").value=""; render(); }
+      };
+    }
     el.querySelectorAll("[data-keep]").forEach(b=>b.onclick=()=>keepRefAnswer(b.dataset.pr,b.dataset.keep));
     el.querySelectorAll("[data-drop]").forEach(b=>b.onclick=()=>dropRefAnswer(b.dataset.pr,b.dataset.drop));
   }
@@ -3124,46 +3225,242 @@ function parseLines(txt){
     return {a,tier:TIER[tier]?tier:"s",alt:al?al.split(",").map(x=>x.trim()).filter(Boolean):[]};
   }).filter(x=>x.a);
 }
-async function saveExtras(){
-  const msg=document.getElementById("exMsg");
-  const idx=Number(document.getElementById("exSel").value);
-  const p=PROMPTS[idx];
-  const rows=parseLines(document.getElementById("exList").value);
-  if(!p||!rows.length){msg.textContent="NOTHING TO ADD";return;}
-  msg.textContent="SAVING…";
-  const list=(S.extras[p.prompt]||[]).slice();
-  let added=0;
-  for(const r of rows){
-    if(list.some(x=>x.a.toLowerCase()===r.a.toLowerCase())) continue;
-    if(BASE_ANSWERS[idx].some(x=>x.a.toLowerCase()===r.a.toLowerCase())) continue;
-    list.push(r); added++;
+/* ---------- editing the bank ----------
+   Three things get saved: an override on a built-in prompt, an added prompt
+   of your own, and the on/off flag. On claude.ai they go to the shared store
+   so the whole room sees them; on a plain web host they go to this browser,
+   which used to refuse to add prompts at all.                              */
+/* answers as they come back from storage, never trusted as they stand */
+function cleanAnswers(arr){
+  return (Array.isArray(arr)?arr:[]).map(x=>({
+    a:String((x&&x.a)||"").slice(0,80),
+    tier:TIER[x&&x.tier]?x.tier:"s",
+    alt:Array.isArray(x&&x.alt)?x.alt.map(String).slice(0,12):[]
+  })).filter(x=>x.a);
+}
+const overId=s=>("o"+Array.from(String(s)).reduce((h,c)=>((h*31+c.charCodeAt(0))|0),7)).replace("-","n");
+
+async function saveOver(key,patch){
+  const o={...(S.over[key]||{}),...patch};
+  Object.keys(o).forEach(k=>{ if(o[k]===undefined||o[k]===null) delete o[k]; });
+  if(Object.keys(o).length) S.over[key]=o; else delete S.over[key];
+  applyBank();
+  if(!S.db){ LS.set("over",S.over); return "SAVED ON THIS DEVICE"; }
+  try{
+    if(Object.keys(o).length)
+      await S.db.doc("edits/"+overId(key)).set({key,...o,updatedAt:new Date().toISOString()});
+    else await S.db.doc("edits/"+overId(key)).delete();
+    return "SAVED";
+  }catch(e){ return e&&e.code==="invalid_argument"?"NO PERMISSION":"COULDN'T SAVE"; }
+}
+async function saveCustom(rec){
+  const i=S.custom.findIndex(c=>c.id===rec.id);
+  const next={id:rec.id,cat:rec.cat,prompt:rec.prompt,src:rec.src.slice(),answers:rec.src.slice(),off:!!rec.off};
+  if(i<0) S.custom.push(next); else S.custom[i]=next;
+  applyBank();
+  if(!S.db){ LS.set("custom",S.custom.map(c=>({id:c.id,cat:c.cat,prompt:c.prompt,answers:c.src,off:!!c.off}))); return "SAVED ON THIS DEVICE"; }
+  try{
+    await S.db.collection("prompts").doc(rec.id).set({
+      prompt:rec.cat===undefined?rec.prompt:rec.prompt, cat:rec.cat,
+      answers:rec.src, off:!!rec.off, updatedAt:new Date().toISOString()});
+    return "SAVED";
+  }catch(e){ return e&&e.code==="invalid_argument"?"NO PERMISSION":"COULDN'T SAVE"; }
+}
+async function dropCustom(id){
+  S.custom=S.custom.filter(c=>c.id!==id);
+  applyBank();
+  if(!S.db){ LS.set("custom",S.custom.map(c=>({id:c.id,cat:c.cat,prompt:c.prompt,answers:c.src,off:!!c.off}))); return "REMOVED"; }
+  try{ await S.db.collection("prompts").doc(id).delete(); return "REMOVED"; }
+  catch(e){ return "COULDN'T REMOVE"; }
+}
+/* answers that the matcher cannot tell apart — the thing that quietly ruins a
+   round, because one of them can never be said */
+/* The question that matters is not "does this look like another one" — a list
+   can hold both Nature and Nature Medicine quite happily, because an exact hit
+   beats a near one. It is "if somebody types this, do they get THIS answer?"
+   If they get a different one, or the matcher refuses because two are equally
+   close, that answer can never be said and the round is quietly poorer.    */
+function clashesIn(list){
+  const out=[];
+  list.forEach(e=>{
+    [e.a].concat(e.alt||[]).forEach(form=>{
+      const m=matchAnswer(form,list);
+      if(!m) out.push("“"+form+"” matches nothing");
+      else if(m.ans.a!==e.a) out.push("“"+form+"” lands on “"+m.ans.a+"”");
+    });
+  });
+  return out;
+}
+function dupesIn(list){
+  const seen={}, out=[];
+  list.forEach(e=>{ const k=e.a.toLowerCase(); if(seen[k]) out.push(e.a); seen[k]=1; });
+  return out;
+}
+
+/* ---------- the editor for one prompt ---------- */
+const answersToText=list=>list.map(a=>a.a+" | "+a.tier+(a.alt&&a.alt.length?" | "+a.alt.join(", "):"")).join("\n");
+function openEditor(key){
+  const p=key?byKey(key):null;
+  S.editing = p
+    ? {key:p.key, cat:p.cat, prompt:p.prompt, text:answersToText(p.answers), isNew:false}
+    : {key:null, cat:"zhou", prompt:"", text:"", isNew:true};
+  S.bankMsg="";
+  render();
+  setTimeout(()=>{const i=document.getElementById("edPrompt"); if(i) i.focus();},40);
+}
+function closeEditor(){ S.editing=null; render(); }
+function bankEditorHTML(){
+  const e=S.editing; if(!e) return "";
+  const p=e.key?byKey(e.key):null;
+  const builtin=e.key&&BASE_KEYS.indexOf(e.key)>=0;
+  return `<div class="card editor">
+    <div class="eyebrow" style="margin-bottom:12px">${e.isNew?"A new prompt":builtin?"Editing a built-in prompt":"Editing an added prompt"}</div>
+    <div class="stack" style="gap:12px">
+      <div class="grid2">
+        <div class="field"><label for="edCat">Category</label>
+          <select id="edCat">${Object.entries(CATS).map(([k,c2])=>`<option value="${k}"${k===e.cat?" selected":""}>${c2.label}</option>`).join("")}</select></div>
+        <div class="field"><label for="edPrompt">The question</label>
+          <input type="text" id="edPrompt" value="${esc(e.prompt)}" placeholder="Name a reagent the lab orders by the crate."></div>
+      </div>
+      <div class="field"><label for="edList">Answers — one per line: <code>answer | tier | alias, alias</code></label>
+        <textarea id="edList" rows="14" spellcheck="false" placeholder="EGFR | s
+PD-L1 | s | pdl1
+CAR | d | chimeric antigen receptor
+Dronpa | k">${esc(e.text)}</textarea></div>
+      <p class="note">Tiers: <code>s</code> schooler 100 · <code>r</code> rare 250 · <code>d</code> deep cut 600 · <code>k</code> krillion 1200.
+      The tier is optional and defaults to schooler. Aliases are rarely needed — the matcher already
+      forgives typos, abbreviations, acronyms and plurals.</p>
+      <div id="edStats" class="note px"></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <button class="btn go" id="edSave">${e.isNew?"Add it":"Save"}</button>
+        <button class="btn ghost" id="edCancel">Cancel</button>
+        ${p&&p.edited?`<button class="btn ghost" id="edRevert">Back to the original</button>`:""}
+        <span class="note px" id="edMsg"></span>
+      </div>
+    </div>
+  </div>`;
+}
+/* live count and the two things worth knowing before saving */
+function edCheck(){
+  const ta=document.getElementById("edList"); if(!ta) return null;
+  const list=parseLines(ta.value);
+  const dup=dupesIn(list), clash=clashesIn(list);
+  const box=document.getElementById("edStats");
+  if(box){
+    const bits=[list.length+" answer"+(list.length===1?"":"s")];
+    if(list.length<3) bits.push("needs at least 3");
+    if(list.length<40&&list.length>=3) bits.push("under 40 runs dry early");
+    box.innerHTML=bits.join(" · ")
+      +(dup.length?`<div class="warn">${dup.length} typed twice: ${esc(dup.slice(0,3).join(", "))}${dup.length>3?"…":""}</div>`:"")
+      +(clash.length?`<div class="warn">${clash.length} the matcher cannot tell apart, so one can never be said: ${esc(clash.slice(0,3).join("; "))}${clash.length>3?"…":""}</div>`:"");
   }
-  S.extras[p.prompt]=list; applyExtras();
-  if(!S.db){LS.set("extras",S.extras);msg.textContent=added+" ADDED ON THIS DEVICE";render();return;}
-  try{
-    await S.db.doc("extras/"+extraId(p.prompt)).set({
-      prompt:p.prompt, answers:list, updatedAt:new Date().toISOString()});
-    msg.textContent=added?added+" ADDED":"ALREADY THERE";
-    document.getElementById("exList").value="";
-    render();
-  }catch(e){msg.textContent=e&&e.code==="invalid_argument"?"NO PERMISSION":"COULDN'T SAVE";}
+  return {list,dup,clash};
 }
-async function savePrompt(){
-  const msg=document.getElementById("saveMsg");
-  const prompt=document.getElementById("ptext").value.trim();
-  const cat=document.getElementById("pcat").value;
-  const answers=parseLines(document.getElementById("plist").value);
-  if(!prompt||answers.length<3){msg.textContent="NEEDS A PROMPT AND 3+ ANSWERS";return;}
-  if(!S.db){msg.textContent="STORAGE UNAVAILABLE HERE";return;}
+async function saveEditor(){
+  const e=S.editing; if(!e) return;
+  const msg=document.getElementById("edMsg");
+  const cat=document.getElementById("edCat").value;
+  const prompt=document.getElementById("edPrompt").value.trim();
+  const r=edCheck();
+  if(!prompt){ msg.textContent="IT NEEDS A QUESTION"; return; }
+  if(!r||r.list.length<3){ msg.textContent="IT NEEDS 3+ ANSWERS"; return; }
+  if(r.dup.length){ msg.textContent="SAME ANSWER TWICE"; return; }
   msg.textContent="SAVING…";
-  const id="p_"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-  try{
-    await S.db.collection("prompts").doc(id).set({prompt,cat,answers,createdAt:new Date().toISOString()});
-    msg.textContent="ADDED";
-    document.getElementById("ptext").value="";document.getElementById("plist").value="";
-  }catch(e){msg.textContent=e&&e.code==="invalid_argument"?"NO PERMISSION":"COULDN'T SAVE";}
+  let out;
+  if(e.isNew){
+    out=await saveCustom({id:"p_"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
+                          cat,prompt,src:r.list,off:false});
+  }else if(BASE_KEYS.indexOf(e.key)>=0){
+    const i=BASE_KEYS.indexOf(e.key);
+    const same = prompt===BASE_PROMPT[i] && cat===BASE_CAT[i] &&
+                 answersToText(r.list)===answersToText(BASE_ANSWERS[i]);
+    out=await saveOver(e.key, same?{prompt:undefined,cat:undefined,answers:undefined}
+                                  :{prompt,cat,answers:r.list});
+  }else{
+    const cur=byKey(e.key);
+    out=await saveCustom({id:e.key,cat,prompt,src:r.list,off:cur&&cur.off});
+  }
+  S.bankMsg=out; S.editing=null; render();
 }
-async function delPrompt(id){if(S.db&&id){try{await S.db.collection("prompts").doc(id).delete();}catch(e){}}}
+async function revertPrompt(key){
+  if(BASE_KEYS.indexOf(key)<0) return;
+  S.bankMsg=await saveOver(key,{prompt:undefined,cat:undefined,answers:undefined});
+  S.editing=null; render();
+}
+async function togglePrompt(key){
+  const p=byKey(key); if(!p) return;
+  if(BASE_KEYS.indexOf(key)>=0) S.bankMsg=await saveOver(key,{off:p.off?undefined:true});
+  else S.bankMsg=await saveCustom({id:p.id,cat:p.cat,prompt:p.prompt,src:p.src||p.answers,off:!p.off});
+  render();
+}
+async function removePrompt(key){
+  S.bankMsg=await dropCustom(key);
+  if(S.editing&&S.editing.key===key) S.editing=null;
+  render();
+}
+
+/* ---------- the whole bank as text ----------
+   One block per prompt: a "# category | the question" line, then one answer a
+   line in the same "answer | tier | aliases" shape the editor uses. It is the
+   same thing you read and the same thing you paste back, so a bank can be
+   written in any text editor and kept in a file.                          */
+function bankToText(){
+  return bank().map(p=>{
+    const head="# "+p.cat+" | "+p.prompt+(p.off?"  [off]":"");
+    const rows=p.answers.map(a=>a.a+" | "+a.tier+(a.alt&&a.alt.length?" | "+a.alt.join(", "):""));
+    return head+"\n"+rows.join("\n");
+  }).join("\n\n")+"\n";
+}
+function parseBankText(txt){
+  const blocks=[], errs=[];
+  let cur=null;
+  String(txt||"").split("\n").forEach((raw,n)=>{
+    const line=raw.trim();
+    if(!line){ return; }
+    if(line[0]==="#"){
+      const body=line.slice(1).trim();
+      const bar=body.indexOf("|");
+      if(bar<0){ errs.push("line "+(n+1)+": a prompt line needs \"# category | the question\""); cur=null; return; }
+      let cat=body.slice(0,bar).trim().toLowerCase();
+      let prompt=body.slice(bar+1).trim();
+      let off=false;
+      if(/\[off\]\s*$/i.test(prompt)){ off=true; prompt=prompt.replace(/\[off\]\s*$/i,"").trim(); }
+      if(!CATS[cat]){ errs.push("line "+(n+1)+": \""+cat+"\" is not a category ("+Object.keys(CATS).join(", ")+")"); cat="science"; }
+      if(!prompt){ errs.push("line "+(n+1)+": that prompt has no question"); cur=null; return; }
+      cur={cat,prompt,off,answers:[]};
+      blocks.push(cur);
+      return;
+    }
+    if(!cur){ errs.push("line "+(n+1)+": an answer before any \"# category | question\" line"); return; }
+    const row=parseLines(line)[0];
+    if(row) cur.answers.push(row);
+  });
+  blocks.forEach(b=>{ if(b.answers.length<3) errs.push("\""+b.prompt.slice(0,40)+"\" has only "+b.answers.length+" answers"); });
+  return {blocks,errs};
+}
+/* a pasted bank updates what it matches by wording, and adds the rest */
+async function importBankText(txt){
+  const {blocks,errs}=parseBankText(txt);
+  if(errs.length) return {msg:errs.length+" PROBLEM"+(errs.length>1?"S":""),errs};
+  if(!blocks.length) return {msg:"NOTHING TO IMPORT",errs:[]};
+  let updated=0, added=0;
+  for(const b of blocks){
+    const hit=bank().find(p=>p.prompt.trim().toLowerCase()===b.prompt.trim().toLowerCase());
+    if(hit && hit.key && BASE_KEYS.indexOf(hit.key)>=0){
+      await saveOver(hit.key,{prompt:b.prompt,cat:b.cat,answers:b.answers,off:b.off||undefined});
+      updated++;
+    }else if(hit){
+      await saveCustom({id:hit.id,cat:b.cat,prompt:b.prompt,src:b.answers,off:b.off});
+      updated++;
+    }else{
+      await saveCustom({id:"p_"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
+                        cat:b.cat,prompt:b.prompt,src:b.answers,off:b.off});
+      added++;
+    }
+  }
+  applyBank();
+  return {msg:updated+" UPDATED, "+added+" ADDED",errs:[]};
+}
 
 /* ---------- wiring ---------- */
 portrait(document.getElementById("logocv"),"#3ddc97",6);
@@ -3213,12 +3510,28 @@ render();
       db.collection("prompts").onSnapshot(snap=>{
         S.custom=snap.docs.map(d=>{
           const v=d.data()||{};
-          const answers=(Array.isArray(v.answers)?v.answers:[]).map(x=>({
-            a:String(x.a||""),tier:TIER[x.tier]?x.tier:"s",
-            alt:Array.isArray(x.alt)?x.alt.map(String):[]
-          })).filter(x=>x.a);
-          return {id:d.id,cat:CATS[v.cat]?v.cat:"science",prompt:String(v.prompt||""),answers};
+          const answers=cleanAnswers(v.answers);
+          return {id:d.id,cat:CATS[v.cat]?v.cat:"science",prompt:String(v.prompt||""),
+                  src:answers,answers:answers.slice(),off:!!v.off};
         }).filter(p=>p.prompt&&p.answers.length>=3);
+        applyBank();
+        if(S.screen==="lobby"||S.screen==="admin") render();
+      },()=>{});
+      /* edits to the built-in prompts */
+      db.collection("edits").onSnapshot(snap=>{
+        const next={};
+        snap.docs.forEach(d=>{
+          const v=d.data()||{};
+          const key=String(v.key||"");
+          if(!key) return;
+          const o={};
+          if(v.prompt) o.prompt=String(v.prompt);
+          if(CATS[v.cat]) o.cat=v.cat;
+          if(Array.isArray(v.answers)){ const a=cleanAnswers(v.answers); if(a.length>=3) o.answers=a; }
+          if(v.off) o.off=true;
+          if(Object.keys(o).length) next[key]=o;
+        });
+        S.over=next; applyBank();
         if(S.screen==="lobby"||S.screen==="admin") render();
       },()=>{});
     }
@@ -3228,7 +3541,14 @@ render();
     if(urlAdmin()) S.canEdit=true;
     S.cfg={...DEFAULTS,...(LS.get("cfg",{})||{})};
     S.extras=LS.get("extras",{})||{};
-    applyExtras();
+    S.over=LS.get("over",{})||{};
+    S.custom=(LS.get("custom",[])||[]).map(c=>{
+      const answers=cleanAnswers(c.answers);
+      return {id:String(c.id||("p_"+Math.random().toString(36).slice(2,8))),
+              cat:CATS[c.cat]?c.cat:"science", prompt:String(c.prompt||""),
+              src:answers, answers:answers.slice(), off:!!c.off};
+    }).filter(p=>p.prompt&&p.answers.length>=3);
+    applyBank();
   }
   if(S.screen==="lobby"||S.screen==="admin") render();
 })();
