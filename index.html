@@ -1,0 +1,3415 @@
+<title>Puffer Party Trivia</title>
+<link rel="artifact-thumbnail" href="thumb.png">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen:wght@400;700&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: a petri-dish canvas up top, prompt + input below it, caught answers last.
+   Everything square-edged and hard-shadowed — pixel art, no soft corners. */
+:root{
+  --cyan:#4bd0e8; --green:#3ddc97; --violet:#a98bff; --amber:#ffcc4d; --red:#ff6b6b; --pink:#ff8fc8;
+  --t-s:var(--cyan); --t-r:var(--green); --t-d:var(--violet); --t-k:var(--amber);
+  --bg:#080d13; --fg:#dcebf0; --panel:#111a24; --line:#2b3f52; --sunk:#0b131b;
+  --muted:#7e98a8; --hard:#04080c;
+  color-scheme:dark;   /* this one commits to a night-shift lab; there is no light mode */
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--bg);background-image:radial-gradient(900px 420px at 50% 0%, #0e1a24 0%, transparent 70%);color:var(--fg);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.px{font-family:Silkscreen,"Courier New",monospace}
+.arcade{font-family:"Press Start 2P",Silkscreen,monospace}
+.wrap{max-width:880px;margin:0 auto;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:20px 56px}
+.topbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.logo{display:flex;align-items:center;gap:11px;font-family:"Press Start 2P",monospace;font-size:15px;letter-spacing:-.5px}
+.logo canvas{image-rendering:pixelated;width:30px;height:30px}
+.spacer{flex:1}
+.stack{display:flex;flex-direction:column;gap:18px}
+.card{animation:cardin .3s ease-out backwards;background:var(--panel);border:3px solid var(--line);box-shadow:5px 5px 0 var(--hard);padding:clamp(14px,3.2vw,24px)}
+.card.scene{background:#0a1017;padding:clamp(8px,1.6vw,14px)}
+.btn{font-family:Silkscreen,monospace;font-size:14px;font-weight:700;border:3px solid var(--line);
+  background:var(--amber);color:#1a1205;padding:9px 16px;cursor:pointer;box-shadow:4px 4px 0 var(--hard);
+  text-transform:uppercase;letter-spacing:.5px}
+.btn{transition:transform .09s ease,box-shadow .09s ease,filter .15s ease}
+.btn:hover{transform:translate(1px,1px);box-shadow:3px 3px 0 var(--hard);filter:brightness(1.07)}
+.btn:active{transform:translate(4px,4px);box-shadow:0 0 0 var(--hard)}
+.btn.go{background:var(--green)}
+.btn.ghost{background:transparent;color:var(--muted);box-shadow:none;border-width:2px}
+.btn.ghost:hover{color:var(--fg);transform:none}
+.btn.small{font-size:11px;padding:6px 11px;box-shadow:3px 3px 0 var(--hard)}
+.btn:disabled{opacity:.4;cursor:not-allowed;transform:none;box-shadow:4px 4px 0 var(--hard)}
+input[type=text],input[type=number],textarea,select{transition:border-color .18s ease,opacity .2s ease;font-family:Silkscreen,monospace;font-size:15px;padding:11px 13px;border:3px solid var(--line);
+  background:var(--sunk);color:var(--fg);width:100%;min-width:0;border-radius:0}
+input::placeholder{color:var(--muted);opacity:.8}
+input:not(:disabled):hover{border-color:#3d586f}
+input:disabled{opacity:.6}
+input:focus-visible,textarea:focus-visible,select:focus-visible,.btn:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.muted{color:var(--muted)}
+.note{font-size:13px;color:var(--muted);line-height:1.6}
+.eyebrow{font-family:Silkscreen,monospace;text-transform:uppercase;letter-spacing:.1em;font-size:11px;font-weight:700;color:var(--muted)}
+.hidden{display:none!important}
+h1,h2{font-family:"Press Start 2P",monospace;line-height:1.35;letter-spacing:-.5px}
+h1{font-size:clamp(17px,3.4vw,25px);margin:10px 0 14px}
+h2{font-size:clamp(13px,2.6vw,17px);margin:6px 0 10px}
+/* dish */
+.dishwrap{position:relative;width:100%;max-width:560px;margin:0 auto;padding-bottom:14px}
+.dishwrap canvas{width:100%;height:auto;display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+.turnmsg{transition:color .25s ease}
+.tag{position:absolute;transform:translate(-50%,0);text-align:center;width:88px;pointer-events:none}
+.tag .nm{font-family:Silkscreen,monospace;font-size:11px;font-weight:700;line-height:1.1;
+  text-shadow:1px 1px 0 var(--hard);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tag .sc{font-family:Silkscreen,monospace;font-size:10px;color:var(--muted)}
+.tag.dead .nm{color:var(--muted);text-decoration:line-through}
+.tag .nm,.tag .sc{transition:color .25s ease,opacity .25s ease}
+.tag.turn .nm{color:var(--amber);text-shadow:0 0 6px rgba(255,204,77,.55),1px 1px 0 var(--hard)}
+.tag.dead .sc{opacity:.6}
+.float{position:absolute;transform:translate(-50%,-50%);font-family:Silkscreen,monospace;font-size:13px;font-weight:700;
+  pointer-events:none;animation:rise 1.3s ease-out forwards;text-shadow:1px 1px 0 var(--hard)}
+@keyframes rise{0%{opacity:0;transform:translate(-50%,-30%)}20%{opacity:1}100%{opacity:0;transform:translate(-50%,-220%)}}
+@media (prefers-reduced-motion:reduce){
+  .float,.say,.ans,.card{animation-duration:.01ms!important;animation-delay:0ms!important}
+  .shake{animation:none!important}
+}
+/* what a cell just called out — heard once, then it's gone */
+.say{position:absolute;transform:translate(-50%,-100%);pointer-events:none;
+  font-family:Silkscreen,monospace;font-size:11px;font-weight:700;letter-spacing:.02em;
+  padding:4px 8px;background:#0b131b;border:2px solid var(--line);color:var(--fg);
+  white-space:nowrap;animation:say 2.2s ease-out forwards;z-index:3}
+.say::after{content:"";position:absolute;left:50%;bottom:-6px;width:4px;height:4px;
+  margin-left:-2px;background:#0b131b;border-right:2px solid var(--line);border-bottom:2px solid var(--line)}
+.say.ts{border-color:var(--t-s);color:var(--t-s)} .say.tr{border-color:var(--t-r);color:var(--t-r)}
+.say.td{border-color:var(--t-d);color:var(--t-d)} .say.tk{border-color:var(--t-k);color:var(--t-k)}
+.say.bad{border-color:var(--red);color:var(--red)}
+@keyframes say{
+  0%{opacity:0;transform:translate(-50%,-80%) scale(.86)}
+  9%{opacity:1;transform:translate(-50%,-100%) scale(1)}
+  72%{opacity:1;transform:translate(-50%,-104%)}
+  100%{opacity:0;transform:translate(-50%,-128%)}
+}
+.shake{animation:shake .42s cubic-bezier(.36,.07,.19,.97)}
+@keyframes shake{
+  10%{transform:translate(-2px,1px)}25%{transform:translate(3px,-1px)}
+  40%{transform:translate(-2px,-1px)}55%{transform:translate(2px,1px)}
+  70%{transform:translate(-1px,0)}100%{transform:translate(0,0)}
+}
+/* prompt block */
+.promptrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.pill{font-family:Silkscreen,monospace;font-size:11px;font-weight:700;text-transform:uppercase;padding:4px 9px;border:2px solid}
+.pill.zhou{border-color:var(--green);color:var(--green)}
+.pill.dfci{border-color:var(--red);color:var(--red)}
+.pill.boston{border-color:var(--violet);color:var(--violet)}
+.pill.science{border-color:var(--amber);color:var(--amber)}
+.prompt{font-family:"Press Start 2P",monospace;font-size:clamp(13px,2.5vw,17px);line-height:1.6;margin:6px 0 16px}
+.bar{display:flex;gap:2px;margin-bottom:16px}
+.bar i{flex:1;height:12px;background:var(--sunk);border:2px solid var(--line);transition:background .18s linear,opacity .1s linear}
+.bar i.on{background:var(--green)}
+.bar i.warn{background:var(--amber)}
+.bar i.crit{background:var(--red)}
+.turnmsg{font-family:Silkscreen,monospace;font-size:14px;font-weight:700;margin-bottom:10px;min-height:17px}
+.answerbar{display:flex;gap:10px;flex-wrap:wrap}
+.answerbar input{flex:1 1 210px}
+@keyframes cardin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.feedback{animation:cardin .26s ease-out backwards;margin-top:14px;padding:11px 13px;border:3px solid var(--line);background:var(--sunk);font-size:13.5px;line-height:1.55}
+.feedback.good{border-color:var(--green)}
+.feedback.bad{border-color:var(--red)}
+/* the referee is thinking about an answer the sheet never had */
+.feedback.checking{border-color:var(--amber);animation:pulse 1.1s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.62}}
+/* what the matcher read your typing as, when it had to correct you */
+.fixed{font-size:11px;color:var(--muted);letter-spacing:.02em}
+.refrow{display:flex;gap:11px;align-items:flex-start;margin-top:18px;padding:13px;
+  border:3px solid var(--line);background:var(--sunk)}
+.refrow input{width:19px;height:19px;flex:none;margin-top:1px;accent-color:var(--green)}
+.refrow span{font-size:12.5px;line-height:1.55;color:var(--muted)}
+.refrow strong{color:var(--fg);display:block;margin-bottom:3px}
+.refkeep{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-top:9px}
+.refkeep .muted{font-size:11.5px}
+/* ---- multiplayer ---- */
+.modebar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.codebox{display:flex;gap:9px;margin:18px 0 14px}
+.codebox span{font-family:"Press Start 2P",monospace;font-size:30px;padding:15px 11px;
+  border:3px solid var(--green);color:var(--green);background:var(--sunk);box-shadow:5px 5px 0 var(--hard)}
+.codebox .dim{border-color:var(--line);color:var(--muted);letter-spacing:7px}
+.codein{font-family:"Press Start 2P",monospace!important;font-size:25px!important;
+  letter-spacing:9px;text-align:center;text-transform:uppercase}
+.seatlist{display:grid;gap:9px;grid-template-columns:repeat(auto-fill,minmax(168px,1fr))}
+.seat{border:3px solid var(--line);background:var(--sunk);padding:11px 13px}
+.seat strong{display:block;font-size:14px;margin-bottom:3px}
+.seat span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.seat.empty{border-style:dashed;opacity:.5}
+.seat.gone{border-color:var(--red);opacity:.6}
+.turnline{margin-top:16px;font-family:Silkscreen,monospace;font-size:13px;letter-spacing:.09em;color:var(--muted)}
+.turnline.mine{color:var(--amber)}
+.gbar{display:flex;gap:3px;margin-top:9px;height:13px}
+.gbar i{flex:1;background:var(--line);transition:background .1s linear}
+.gbar i.on{background:var(--green)}
+.gbar i.on.warn{background:var(--amber)}
+.gbar i.on.crit{background:var(--red)}
+/* an admin overruling the list, live, without leaving the round */
+.overrule{display:flex;gap:9px;align-items:center;flex-wrap:wrap;
+  margin-top:11px;padding-top:11px;border-top:2px dashed var(--line)}
+.overrule span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em}
+.overrule select{font-size:11px;padding:6px 9px;border-width:2px}
+/* tiers + answers */
+.tiers{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}
+.tier{border:3px solid var(--line);padding:8px 9px;background:var(--sunk)}
+.tier .tn{font-family:Silkscreen,monospace;font-size:10px;font-weight:700;text-transform:uppercase;line-height:1.2}
+.tier{transition:border-color .25s ease,background .25s ease}
+.tier .tv{font-family:"Press Start 2P",monospace;font-size:15px;margin:5px 0 3px}
+.tier .tp{font-family:Silkscreen,monospace;font-size:10px;color:var(--muted)}
+.ts{border-color:var(--t-s)}.ts .tn{color:var(--t-s)}
+.tr{border-color:var(--t-r)}.tr .tn{color:var(--t-r)}
+.td{border-color:var(--t-d)}.td .tn{color:var(--t-d)}
+.tk{border-color:var(--t-k)}.tk .tn{color:var(--t-k)}
+.catch{display:flex;flex-wrap:wrap;gap:7px}
+.ans{font-family:Silkscreen,monospace;font-size:12.5px;font-weight:700;padding:5px 10px;border:2px solid var(--line);background:var(--sunk);display:inline-flex;gap:7px;align-items:center;animation:pop .34s ease-out backwards}
+@keyframes pop{from{opacity:0;transform:translateY(5px) scale(.94)}to{opacity:1;transform:none}}
+.ans .who{font-size:10px;color:var(--muted);font-weight:400}
+.ans.s{border-color:var(--t-s)}.ans.r{border-color:var(--t-r)}
+.ans.d{border-color:var(--t-d)}.ans.k{border-color:var(--t-k)}
+.ans.miss{opacity:.5;border-style:dashed}
+/* lobby */
+.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:22px;align-items:center}
+@media (max-width:640px){.hero{grid-template-columns:1fr}.tiers{grid-template-columns:repeat(2,1fr)}}
+.hero p{margin:0 0 16px;color:var(--muted);line-height:1.65;max-width:46ch;font-size:14px}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px}
+.rule{border:3px solid var(--line);padding:12px 13px;background:var(--sunk)}
+.rule b{font-family:Silkscreen,monospace;font-size:13px;display:block;margin-bottom:5px;text-transform:uppercase}
+.rule span{font-size:12.5px;color:var(--muted);line-height:1.55}
+.crew{display:flex;flex-wrap:wrap;gap:10px}
+.crewcard{flex:1 1 150px;border:3px solid var(--line);background:var(--sunk);padding:10px;display:flex;gap:10px;align-items:center}
+.crewcard canvas{image-rendering:pixelated;width:44px;height:44px;flex:0 0 44px}
+.crewcard .nm{font-family:Silkscreen,monospace;font-size:12px;font-weight:700}
+.crewcard .bl{font-size:11px;color:var(--muted);line-height:1.4}
+/* tables */
+table{width:100%;border-collapse:collapse}
+th,td{padding:9px 7px;text-align:left;border-bottom:2px solid var(--line);font-size:13px;font-family:Silkscreen,monospace}
+th{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+tr.me td{background:var(--sunk)}
+td.sc{text-align:right}
+.qrow{display:flex;gap:10px;align-items:flex-start;padding:11px 0;border-bottom:2px solid var(--line)}
+.qrow .t{flex:1;min-width:0;font-size:13px;line-height:1.5}
+.setgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.setcell{border:3px solid var(--line);background:var(--sunk);padding:10px 11px}
+.setcell label{display:block;font-family:Silkscreen,monospace;font-size:11px;color:var(--muted);margin-bottom:7px;text-transform:uppercase}
+.setcell input{font-family:"Press Start 2P",monospace;font-size:15px;padding:8px 9px;text-align:center}
+.setcell input:disabled{opacity:.55}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-family:Silkscreen,monospace;font-size:11px;color:var(--muted)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:560px){.grid2{grid-template-columns:1fr}}
+code{background:var(--sunk);border:2px solid var(--line);padding:0 4px;font-size:12px;font-family:Silkscreen,monospace}
+details summary{font-family:Silkscreen,monospace;cursor:pointer;padding:6px 0;font-size:13px}
+</style>
+
+<div class="wrap">
+  <div class="topbar">
+    <div class="logo"><canvas id="logocv" width="15" height="15"></canvas> PUFFER PARTY</div>
+    <div class="spacer"></div>
+    <button class="btn ghost small" id="adminBtn">Prompt bank</button>
+    <button class="btn ghost small hidden" id="backBtn">Back</button>
+  </div>
+  <div id="stage" class="stack"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script>
+const TIER = {
+  s:{key:"s",label:"Schooler",      pts:100,  color:"#4bb8e8", blurb:"everyone in the tank knows it"},
+  r:{key:"r",label:"Rare",          pts:250,  color:"#2fd4a7", blurb:"you've been paying attention"},
+  d:{key:"d",label:"Deep cut",      pts:600,  color:"#9b7bff", blurb:"you've read the papers"},
+  k:{key:"k",label:"1 in a Krillion",pts:1200,color:"#ffc24a", blurb:"nobody should know this"}
+};
+const CATS = {
+  zhou:{label:"Zhou Lab",cls:"zhou",color:"#2fd4a7"},
+  dfci:{label:"Dana-Farber",cls:"dfci",color:"#ff6b5a"},
+  boston:{label:"Boston & Harvard",cls:"boston",color:"#9b7bff"},
+  science:{label:"Science",cls:"science",color:"#ffc24a"}
+};
+const A=(a,tier,alt)=>({a,tier,alt:alt||[]});
+
+const PROMPTS = [
+/* ================= ZHOU LAB ================= */
+{cat:"zhou", prompt:"Name a journal the Zhou Lab has published in \u2014 or would like to.", answers:[
+  A("Nature","s"), A("Science","s"),
+  A("Nature Chemical Biology","s",["nat chem biol","nature chem bio"]),
+  A("Nature Biotechnology","r",["nat biotech","nat biotechnol"]),
+  A("Nature Communications","r",["nat comms","nat commun"]),
+  A("PNAS","r",["proceedings of the national academy of sciences"]),
+  A("JACS","r",["journal of the american chemical society"]),
+  A("Science Advances","r",["sci adv"]),
+  A("Cell Reports","d",["cell rep"]),
+  A("Cell Reports Medicine","d",["cell rep med"]),
+  A("ACS Chemical Biology","d",["acs chem biol"]),
+  A("Current Opinion in Biotechnology","d",["curr opin biotechnol"]),
+  A("Current Opinion in Chemical Biology","d",["curr opin chem biol"]),
+  A("Current Protocols","d",["curr protoc"]),
+  A("Trends in Cancer","d"),
+  A("Cancer Discovery","d",["cancer discov"]),
+  A("ChemBioChem","d"),
+  A("mAbs","k"), A("mSphere","k"),
+  A("Frontiers in Molecular Neuroscience","k",["front mol neurosci"]),
+  A("bioRxiv","r",["biorxiv preprint"]),
+  A("medRxiv","d",["medrxiv preprint"]),
+  A("Cell","s"), A("Nature Methods","s",["nat methods"]),
+  A("Nature Medicine","s",["nat med"]), A("eLife","s"),
+  A("Nature Reviews Cancer","r"), A("Nature Reviews Drug Discovery","r"),
+  A("Nature Structural & Molecular Biology","r",["nsmb","nature structural and molecular biology"]),
+  A("Nature Immunology","r",["nat immunol"]), A("Nature Cancer","r"),
+  A("Nature Chemistry","r",["nat chem"]), A("Nature Nanotechnology","d",["nat nano"]),
+  A("Nature Biomedical Engineering","d",["nat biomed eng"]),
+  A("Nature Protocols","d",["nat protoc"]),
+  A("Nature Reviews Molecular Cell Biology","d",["nrmcb"]),
+  A("Molecular Cell","r",["mol cell"]), A("Cancer Cell","r"),
+  A("Immunity","r"), A("Cell Chemical Biology","r",["cell chem biol"]),
+  A("Cell Systems","d"), A("Cell Stem Cell","d"), A("Developmental Cell","d"),
+  A("Cell Metabolism","d"),
+  A("The EMBO Journal","d",["embo j","embo journal"]),
+  A("EMBO Reports","k"),
+  A("Journal of Biological Chemistry","r",["jbc"]),
+  A("Nucleic Acids Research","d",["nar"]),
+  A("Protein Science","d"), A("Structure","d"),
+  A("Journal of Molecular Biology","d",["jmb"]),
+  A("Angewandte Chemie","r",["angewandte"]),
+  A("Chemical Science","d"), A("JACS Au","d"),
+  A("ACS Central Science","d",["acs cent sci"]),
+  A("Bioconjugate Chemistry","d"), A("Analytical Chemistry","d",["anal chem"]),
+  A("Biochemistry","d"),
+  A("Science Signaling","d"), A("Science Translational Medicine","r",["sci transl med"]),
+  A("Science Immunology","d",["sci immunol"]),
+  A("The New England Journal of Medicine","s",["nejm","new england journal"]),
+  A("The Lancet","s",["lancet"]), A("JAMA","r"),
+  A("Blood","r"), A("Journal of Clinical Oncology","r",["jco"]),
+  A("Cancer Research","r",["cancer res"]),
+  A("Clinical Cancer Research","d",["clin cancer res"]),
+  A("Molecular Cancer Therapeutics","d",["mol cancer ther"]),
+  A("Journal for ImmunoTherapy of Cancer","k",["jitc"]),
+  A("PLOS Biology","d",["plos biol"]), A("PLOS ONE","r",["plos one"]),
+  A("PLOS Pathogens","k"),
+  A("Journal of Virology","d",["j virol"]), A("mBio","d"),
+  A("Bioinformatics","d"), A("Genome Biology","d"),
+  A("Nature Genetics","r",["nat genet"]),
+  A("Chem","k"), A("Matter","k"), A("Joule","k"),
+  A("Advanced Materials","k"), A("Biomaterials","k"),
+  A("Trends in Biochemical Sciences","k",["tibs"]),
+  A("Annual Review of Biochemistry","k",["annu rev biochem"]),
+  A("arXiv","d",["arxiv preprint"]),
+  A("Research Square","k"), A("ChemRxiv","k")
+]},
+{cat:"zhou", prompt:"Name a protein, receptor, or target that shows up in Zhou Lab papers.", answers:[
+  A("TfR1","s",["tfr","transferrin receptor","transferrin receptor 1","cd71"]),
+  A("EGFR","s",["epidermal growth factor receptor","egf receptor"]),
+  A("PD-L1","s",["pdl1","programmed death ligand 1"]),
+  A("CD20","s"), A("CD19","r"),
+  A("CAR","s",["chimeric antigen receptor"]),
+  A("PD-1","r",["pd1","programmed cell death protein 1"]),
+  A("ACE2","s",["angiotensin converting enzyme 2"]),
+  A("spike protein","s",["spike","sars cov 2 spike"]),
+  A("the receptor binding domain","r",["rbd"]),
+  A("nucleocapsid","r",["nucleocapsid protein","n protein"]),
+  A("transferrin","r"),
+  A("VEGF","r",["vascular endothelial growth factor"]),
+  A("PAD4","r",["protein arginine deiminase 4"]),
+  A("p97","r",["vcp","valosin containing protein"]),
+  A("p47","d",["nsfl1c"]),
+  A("TNF-alpha","r",["tnf","tumor necrosis factor"]),
+  A("Cas9","r",["dcas9","crispr cas9"]),
+  A("RhoA","d",["rho gtpase"]),
+  A("Src","d",["src kinase"]),
+  A("Raf1","d"), A("MEK1","d"), A("MEK2","d"), A("CDK5","d"),
+  A("ERK","d"),
+  A("ZAP70","d",["zap 70","phospho tyrosine 248"]),
+  A("ubiquitin","d"),
+  A("phosphotyrosine","r",["py","p tyr","phospho tyrosine"]),
+  A("Dronpa","d",["pddronpa"]),
+  A("BILF1","k",["viral gpcr"]),
+  A("RXFP1","k",["relaxin receptor"]),
+  A("CCR6","k"), A("ACKR5","k",["atypical chemokine receptor 5"]),
+  A("cathepsin B","d",["cathepsin"]),
+  A("PY20","k"), A("4G10","k"),
+  A("GPCRs","r",["gpcr","g protein coupled receptor"]),
+  A("osimertinib","d",["tagrisso"]), A("gefitinib","d",["iressa"]),
+  A("afatinib","k"), A("cetuximab","d",["erbitux"]),
+  A("atezolizumab","d",["tecentriq"]), A("adalimumab","d",["humira"]),
+  A("ivonescimab","k")
+]},
+{cat:"zhou", prompt:"Name a method or technology the Zhou Lab uses to build its proteins.", answers:[
+  A("phage display","s"), A("yeast display","s",["yeast surface display"]),
+  A("directed evolution","s"),
+  A("computational design","s",["protein design","computational protein design"]),
+  A("cryo-EM","s",["cryoem","cryo electron microscopy"]),
+  A("X-ray crystallography","r",["crystallography"]),
+  A("bispecific antibodies","s",["bispecific antibody engineering","bispecifics","heterobispecific"]),
+  A("nanobodies","r",["nanobody","vh domains","single domain antibodies"]),
+  A("flow cytometry","s",["facs"]),
+  A("live-cell imaging","s",["live cell microscopy","multicolour live cell imaging"]),
+  A("Western blotting","s",["western blot"]),
+  A("optogenetics","r",["photoswitchable protein engineering"]),
+  A("split luciferase complementation","r",["split luciferase","luciferase complementation","split nanoluc"]),
+  A("affinity maturation","r"),
+  A("random mutagenesis","r"),
+  A("flexible backbone design","d",["two stage flexible backbone design"]),
+  A("structure-guided design","d",["structure guided engineering","in silico modelling"]),
+  A("masked selection","d"),
+  A("affibody engineering","d",["affibody"]),
+  A("the Z domain","d",["protein a z domain","fc binding z domain"]),
+  A("unnatural amino acids","d",["non canonical amino acids","amber suppression"]),
+  A("mouse xenograft models","r",["xenograft","tumour xenograft"]),
+  A("CAR-T engineering","r",["primary t cell engineering","car t cells"]),
+  A("lentiviral transduction","d"), A("Gibson assembly","d"),
+  A("mass spectrometry","r",["intact protein mass spectrometry","mass spec"]),
+  A("SDS-PAGE","r",["sds page","gel electrophoresis"]),
+  A("ELISA","r",["competitive elisa"]),
+  A("pseudotyped virus neutralisation","d",["pseudovirus neutralization","neutralization assay"]),
+  A("pH-dependent binders","d",["ph sensitive binders","conditional binders"]),
+  A("photocrosslinking","d",["benzophenone crosslinking","uv crosslinking"]),
+  A("transwell chemotaxis assay","k"),
+  A("phalloidin staining","k",["f actin staining"]),
+  A("Expi293 expression","d",["mammalian expression","expi293"]),
+  A("Protein A chromatography","d",["ni nta","affinity chromatography"]),
+  A("urinary reporters","k",["synthetic biomarkers","urinary readout"]),
+  A("tissue slice screening","k",["tissue specimen screening"]),
+  A("CRISPR gene editing","r",["crispr","gene editing"]),
+  A("programmable phage display","d",["proteome wide phage display"]),
+  A("acoustic liquid handling","k",["paper microarray printing"])
+]},
+{cat:"zhou", prompt:"Name a protein engineering platform, scaffold, or acronym.", answers:[
+  A("TransTAC","s",["transtacs","transferrin receptor targeting chimera"]),
+  A("GTAC","r",["gtacs","gpcr tfr1 targeting chimera"]),
+  A("Z-TAC","r",["ztac","z tac"]),
+  A("pY-TRAP","d",["py trap","pytrap","phosphotyrosine trap"]),
+  A("PSurf","d",["proteolysis activity mapping"]),
+  A("Sphyder","d",["selective phosphotyrosine detection and rewiring"]),
+  A("receptor traps","r",["ace2 receptor trap","ace2 trap"]),
+  A("ReScan","k"),
+  A("pdDronpa","d",["photodissociable dimeric dronpa"]),
+  A("FLiP","k",["fluorescent light inducible protein"]),
+  A("psRaf1","d",["photoswitchable raf1"]),
+  A("psMEK1","d",["photoswitchable mek1"]),
+  A("psMEK2","k"), A("psCDK5","k"),
+  A("psRhoGEF","d",["photoswitchable rhogef"]),
+  A("ps-Cas9","d",["photoswitchable cas9","single chain photoswitchable cas9"]),
+  A("bifunctional antibodies","r",["bifunctional antibody"]),
+  A("targeting chimeras","s",["tac","tacs"]),
+  A("split luciferase biosensors","r",["luminescent antibody test","serology biosensor"]),
+  A("antibody","s",["monoclonal antibody","mab","igg"]),
+  A("nanobody","s",["vhh","single domain antibody"]),
+  A("scFv","s",["single chain variable fragment"]),
+  A("Fab","s",["fab fragment"]),
+  A("CAR","s",["chimeric antigen receptor"]),
+  A("PROTAC","s",["proteolysis targeting chimera"]),
+  A("CRISPR","s",["crispr cas9"]),
+  A("AlphaFold","s",["alphafold2","alphafold3"]),
+  A("Rosetta","r",["rosetta design"]),
+  A("bispecific antibody","s",["bispecific","bispecifics"]),
+  A("ADC","r",["antibody drug conjugate"]),
+  A("BiTE","r",["bispecific t cell engager"]),
+  A("DARPin","r",["darpins","designed ankyrin repeat protein"]),
+  A("affibody","r"),
+  A("monobody","r",["adnectin","fibronectin scaffold"]),
+  A("anticalin","d",["lipocalin scaffold"]),
+  A("knottin","d",["cystine knot"]),
+  A("Fc fusion","r",["fc fusion protein"]),
+  A("diabody","d"), A("minibody","d"), A("tandem scFv","d"),
+  A("TCR-T","r",["t cell receptor therapy"]),
+  A("mRNA display","d"), A("ribosome display","d"),
+  A("SELEX","d",["aptamer selection"]), A("aptamer","r"),
+  A("DNA-encoded libraries","d",["del","dna encoded library"]),
+  A("deep mutational scanning","d",["dms"]),
+  A("ProteinMPNN","d"), A("RFdiffusion","d"), A("ESMFold","d",["esm"]),
+  A("Gibson assembly","r"), A("Golden Gate","r",["golden gate assembly"]),
+  A("SpyTag","d",["spycatcher","spytag spycatcher"]),
+  A("sortase","d",["sortase a","sortagging"]),
+  A("intein splicing","d",["split intein","intein"]),
+  A("SNAP-tag","r"), A("HaloTag","r"),
+  A("NanoBiT","d",["split nanoluc","nanobit complementation"]),
+  A("BioID","d",["turboid","proximity labeling"]),
+  A("APEX2","d",["apex"]),
+  A("LYTAC","r",["lysosome targeting chimera"]),
+  A("AUTAC","d"), A("dTAG","d"), A("Trim-Away","d"),
+  A("bioPROTAC","d"), A("AbTAC","d"), A("KineTAC","d"),
+  A("Affimer","k"), A("Centyrin","k"), A("Repebody","k"),
+  A("Alphabody","k"), A("Fynomer","k"), A("Avimer","k"),
+  A("Kunitz domain","k"), A("Adhiron","k"),
+  A("bicycle peptide","k",["bicyclic peptide"]),
+  A("stapled peptide","d",["peptide stapling"]),
+  A("macrocycle","d",["macrocyclic peptide"])
+]},
+{cat:"zhou", prompt:"Name something TransTAC degrades, or a fact about how it works.", answers:[
+  A("EGFR","s"), A("PD-L1","s",["pdl1"]), A("CD20","s"),
+  A("the CAR","s",["chimeric antigen receptor","car"]),
+  A("TfR1","s",["tfr","transferrin receptor","cd71"]),
+  A("the lysosome","s",["lysosomal degradation","sends it to the lysosome"]),
+  A("membrane proteins","s",["cell surface proteins","surface proteins"]),
+  A("co-internalisation","r",["co internalization","internalisation","endocytosis"]),
+  A("a bispecific antibody","s",["heterobispecific antibody","bispecific"]),
+  A("cathepsin B","d",["cathepsin cleavage","protease cleavage"]),
+  A("TfR1 is recycled","d",["receptor recycling","the receptor comes back"]),
+  A("CAR-T control","r",["reversible car t control","car t cells"]),
+  A("drug-resistant lung cancer","r",["egfr mutant lung cancer","nsclc"]),
+  A("iron uptake","r",["iron","cancer cells need iron"]),
+  A("Nature","r",["published in nature"]),
+  A("single-pass and multi-pass proteins","d",["multipass membrane proteins"]),
+  A("synthetic receptors","d",["native or synthetic membrane proteins"]),
+  A("exon 19 deletion","d"), A("T790M","d"), A("C797S","d"),
+  A("not the proteasome","d",["unlike protacs","lysosome not proteasome"]),
+  A("mouse xenografts","d",["xenograft model"]),
+  A("500 receptors a second","k",["500 per second","tfr1 cycles 500 receptors per second"]),
+  A("primary human T cells","d",["human primary car t cells"]),
+  A("MDA-MB-231","k"), A("Jurkat cells","k"), A("PC9 cells","k"),
+  A("the 2023 preprint","k",["biorxiv 2023","first preprint"]),
+  A("HER2","r",["erbb2"]), A("CD38","r"), A("BCMA","r"),
+  A("CD33","d"), A("CD3","r"), A("GPRC5D","d"), A("TROP2","d"),
+  A("CD47","d"), A("CD73","k"), A("B7-H3","k"), A("DLL3","k"),
+  A("Nectin-4","k"), A("CLDN18.2","k"), A("mesothelin","k"),
+  A("GPCRs","r",["g protein coupled receptors"]),
+  A("ion channels","d"), A("transporters","d"),
+  A("the late endosome","d",["late endosomes"]),
+  A("the early endosome","d"), A("clathrin","d"),
+  A("the linker","d",["cleavable linker"]),
+  A("a nanobody arm","d",["the nanobody"]),
+  A("the anti-TfR1 arm","r",["the tfr1 binder"]),
+  A("tumour selectivity","d",["selective for tumour cells"]),
+  A("no glycan needed","d",["protein only","all protein"]),
+  A("reversibility","r",["reversible","you can switch it off"]),
+  A("dose dependence","d",["dose response"]),
+  A("80 to 98 per cent degradation","k",["80 98 percent"]),
+  A("a collaboration on lung cancer","k",["the janne lab","lowe center"]),
+  A("the Belfer Office","k",["dana farber innovations"]),
+  A("osimertinib resistance","d",["resistant to osimertinib","tki resistance"]),
+  A("surface clearance","d",["clearing the surface","removing it from the surface"]),
+  A("flow cytometry readout","d",["measured by flow"])
+]},
+{cat:"zhou", prompt:"Name a prize, fellowship, or funder behind cancer research.", answers:[
+  A("NIH Director's New Innovator Award","s",["new innovator award","dp2"]),
+  A("K99/R00","r",["pathway to independence award","k99","r00"]),
+  A("Damon Runyon Dale F. Frey Award","r",["dale frey award","damon runyon","breakthrough scientists award"]),
+  A("Merck Fellowship","d",["damon runyon merck fellowship"]),
+  A("HHMI International Student Research Fellowship","d",["hhmi fellowship","howard hughes fellowship"]),
+  A("Helen Gurley Brown Trailblazer Award","d",["trailblazer award","helen gurley brown"]),
+  A("V Foundation Women Scientists Innovation Award","d",["v foundation award","v scholar"]),
+  A("Innovators Under 35","d",["mit technology review innovators under 35","tr35"]),
+  A("Belfer LEAP Award","d",["leap award","therapeutic accelerator leap award"]),
+  A("PEGS Young Scientist Keynote Award","d",["pegs award","young scientist keynote"]),
+  A("the Davidson and Tsien Award","k",["michael davidson and roger tsien commemorative conference award"]),
+  A("Dana-Farber Accelerator funding","r",["the accelerator","dfci accelerator"]),
+  A("an HFSP fellowship","d",["human frontier science program fellowship","hfsp"]),
+  A("a Landry Cancer Biology Fellowship","k",["landry fellowship"]),
+  A("a Harvard BBS fellowship","k",["bbs fellowship"]),
+  A("the NIH","s",["national institutes of health","nih grant"]),
+  A("the NCI","s",["national cancer institute"]),
+  A("an R01","s",["r01 grant","r01"]),
+  A("the Nobel Prize","s",["nobel"]),
+  A("HHMI","s",["howard hughes medical institute","howard hughes"]),
+  A("the Wellcome Trust","s",["wellcome"]),
+  A("Cancer Research UK","s",["cruk"]),
+  A("the American Cancer Society","s",["acs grant"]),
+  A("the NSF","r",["national science foundation"]),
+  A("the Lasker Award","r",["lasker"]),
+  A("the Breakthrough Prize","r",["breakthrough prize in life sciences"]),
+  A("the ERC","r",["european research council"]),
+  A("a Marie Curie fellowship","r",["marie sklodowska curie"]),
+  A("Pew Scholars","r",["pew charitable trusts","pew scholar"]),
+  A("Searle Scholars","r",["searle scholar"]),
+  A("a Packard Fellowship","r",["packard foundation"]),
+  A("a Sloan Research Fellowship","r",["sloan fellowship","alfred p sloan"]),
+  A("Burroughs Wellcome Fund","r",["burroughs wellcome"]),
+  A("the Beckman Foundation","r",["arnold and mabel beckman"]),
+  A("the Keck Foundation","r",["w m keck foundation"]),
+  A("EMBO","r",["embo fellowship","embo young investigator"]),
+  A("the Rita Allen Foundation","d",["rita allen scholar"]),
+  A("St. Baldrick's Foundation","d",["st baldricks"]),
+  A("the Leukemia & Lymphoma Society","r",["lls","leukemia and lymphoma society"]),
+  A("the Multiple Myeloma Research Foundation","d",["mmrf"]),
+  A("the Prostate Cancer Foundation","d",["pcf"]),
+  A("Susan G. Komen","r",["komen"]),
+  A("the Melanoma Research Alliance","d",["mra"]),
+  A("the Lustgarten Foundation","d",["lustgarten"]),
+  A("the Mark Foundation","d",["mark foundation for cancer research"]),
+  A("Stand Up To Cancer","r",["su2c"]),
+  A("the AACR","r",["american association for cancer research"]),
+  A("ASCO","r",["american society of clinical oncology"]),
+  A("ASH","d",["american society of hematology"]),
+  A("the Gates Foundation","r",["bill and melinda gates foundation"]),
+  A("the Chan Zuckerberg Initiative","r",["czi","chan zuckerberg"]),
+  A("a Pioneer Award","d",["dp1","nih directors pioneer award"]),
+  A("an Early Independence Award","d",["dp5"]),
+  A("a T32","d",["t32 training grant"]),
+  A("an F31","d",["f31 fellowship"]),
+  A("an F32","d",["f32 fellowship"]),
+  A("an R21","d",["r21 grant"]),
+  A("a P01","k",["p01 program project"]),
+  A("an SBIR","k",["sbir grant","small business innovation research"]),
+  A("the Blavatnik Award","d",["blavatnik national award","blavatnik"]),
+  A("a Vallee Scholar award","k",["vallee foundation"]),
+  A("the Smith Family Award","k",["smith family foundation"]),
+  A("Jane Coffin Childs","k",["jane coffin childs fellowship"]),
+  A("Helen Hay Whitney","k",["helen hay whitney fellowship"]),
+  A("the Life Sciences Research Foundation","k",["lsrf"]),
+  A("a Hertz Fellowship","k",["hertz foundation"]),
+  A("the Claudia Adams Barr Program","d",["barr program","barr award"]),
+  A("Alex's Lemonade Stand","k",["alexs lemonade stand foundation"]),
+  A("Break Through Cancer","k"),
+  A("Ludwig Cancer Research","k",["ludwig institute"]),
+  A("the Parker Institute","d",["parker institute for cancer immunotherapy"]),
+  A("Cancer Grand Challenges","k"),
+  A("the Starr Cancer Consortium","k",["starr foundation"]),
+  A("Emerson Collective","k"),
+  A("a Fulbright","d",["fulbright scholarship"])
+]},
+{cat:"zhou", prompt:"Name something from the lab's COVID-19 work.", answers:[
+  A("ACE2 receptor traps","s",["receptor traps","ace2 trap","ace2 decoy"]),
+  A("the spike protein","s",["spike"]),
+  A("neutralising antibodies","s",["neutralization","neutralising"]),
+  A("serology tests","s",["antibody test","serological assay"]),
+  A("split luciferase biosensors","r",["split luciferase","luminescent biosensor"]),
+  A("NanoLuc","d",["nanoluciferase","split nanoluc"]),
+  A("the receptor binding domain","r",["rbd"]),
+  A("nucleocapsid","r",["n protein"]),
+  A("yeast display affinity maturation","r",["affinity maturation","yeast display"]),
+  A("computational protein design","r",["flexible backbone design"]),
+  A("VH domains","r",["single domain antibodies","vh phage library"]),
+  A("bi-paratopic binders","d",["biparatopic","two epitopes"]),
+  A("masked selection","d"),
+  A("a trivalent VH","d",["trivalent binder"]),
+  A("bispecific VH/Fab antibodies","d",["vh fab bispecific"]),
+  A("non-neutralising Fabs","k",["non neutralizing fabs"]),
+  A("cryo-EM structures","d",["cryoem structure"]),
+  A("the collectrin domain","k"),
+  A("an Fc fusion","d",["igg fc fusion","ace2 fc"]),
+  A("pseudotyped lentivirus","d",["pseudovirus"]),
+  A("authentic SARS-CoV-2","d",["live virus neutralization"]),
+  A("competitive ELISA","d",["ace2 competition assay","competition elisa"]),
+  A("ReScan","k",["paper microarrays"]),
+  A("programmable phage display","d",["phage display serology"]),
+  A("a handheld luminometer","k",["point of care luminometer","battery powered luminometer"]),
+  A("a 30-minute readout","d",["thirty minutes","results in 30 minutes"]),
+  A("whole blood and saliva","d",["saliva","whole blood","serum and plasma"]),
+  A("enzymatically inactivated ACE2","d",["catalytically dead ace2"]),
+  A("seven mutations","k",["seven amino acid changes"]),
+  A("170-fold tighter binding","k",["170 fold"]),
+  A("point-of-care testing","r",["point of care"]),
+  A("serosurveillance","d",["antibody surveillance"]),
+  A("TMPRSS2","d"), A("the furin cleavage site","d",["furin site"]),
+  A("the S1 subunit","d",["s1"]), A("the S2 subunit","d",["s2"]),
+  A("the spike trimer","d",["trimer","prefusion spike"]),
+  A("convalescent plasma","r"), A("monoclonal antibody therapy","r"),
+  A("lateral flow tests","r",["lateral flow","rapid test"]),
+  A("RT-PCR","s",["pcr test","rt pcr"]),
+  A("antigen tests","r",["antigen test"]),
+  A("IC50","d",["ic 50","half maximal"]),
+  A("neutralising titre","d",["neutralization titer"]),
+  A("seroprevalence","d",["seroprevalence survey"]),
+  A("BSL-3","d",["biosafety level 3"]),
+  A("Fc effector function","d",["adcc","effector function"]),
+  A("avidity","d"), A("epitope binning","d"),
+  A("escape mutants","d",["viral escape","escape variants"]),
+  A("the UCSF connection","d",["ucsf"]),
+  A("the Chan Zuckerberg Biohub","d",["cz biohub","biohub"]),
+  A("biotin-avidin capture","k",["avidin biotin"]),
+  A("a plate reader","r",["microplate reader"]),
+  A("a liquid handling robot","d",["robot","automated liquid handling"]),
+  A("phage peptide libraries","d",["peptide library"]),
+  A("the ancestral strain","d",["wild type spike","the original strain"])
+]},
+{cat:"zhou", prompt:"Name a protein you could put under light control.", answers:[
+  A("kinases","s",["kinase","protein kinases"]),
+  A("Cas9","s",["crispr","gene editing","dcas9"]),
+  A("transcription","r",["gene expression","transcriptional activation"]),
+  A("RhoA","r",["rho gtpase","endogenous rhoa"]),
+  A("Raf1","r",["psraf1"]), A("MEK1","r",["psmek1"]),
+  A("MEK2","d",["psmek2"]), A("CDK5","d",["pscdk5"]),
+  A("a GEF domain","r",["guanine nucleotide exchange factor","rhogef","gef"]),
+  A("a protease","r",["protease domain"]),
+  A("Dronpa","s",["pddronpa","photoswitchable fluorescent protein"]),
+  A("cyan light","d",["cyan","dissociates in cyan light"]),
+  A("violet light","d",["violet","reassociates in violet light"]),
+  A("focal adhesions","d",["focal adhesion disassembly","focal adhesion growth"]),
+  A("Src","d",["src kinase"]),
+  A("signal amplitude","d",["amplitude dependent signalling","submaximal activation"]),
+  A("synaptic vesicle transport","k",["vesicle transport"]),
+  A("neuronal function","d",["neurons","neuroscience"]),
+  A("the ERK to MEK1 feedback loop","k",["erk mek1 feedback","inhibitory feedback loop"]),
+  A("kinase inhibitor screening","d",["all optical inhibitor screen","drug screening"]),
+  A("steric caging","d",["caging","the protein is caged"]),
+  A("a single-chain design","d",["single chain","cofactor free"]),
+  A("development in vivo","k",["developmental changes"]),
+  A("a GTPase","r",["gtpases","small gtpase"]),
+  A("Rac1","r"), A("Cdc42","r"), A("Ras","r"), A("Raf","r"),
+  A("MEK","r"), A("ERK","r"), A("AKT","r"), A("PI3K","r"),
+  A("mTOR","d"), A("FAK","d"), A("PKA","d"), A("PKC","d"),
+  A("CaMKII","d"), A("JNK","d"), A("p38","d"), A("calcineurin","k"),
+  A("a phosphatase","d",["phosphatases"]),
+  A("a transcription factor","r",["transcription factors"]),
+  A("Cre recombinase","r",["cre"]), A("Flp recombinase","d",["flp","flippase"]),
+  A("TEV protease","d",["tev"]),
+  A("a caspase","d",["caspase 3","caspase 9","caspases"]),
+  A("Bax","k"), A("Bcl-2","k"),
+  A("an ion channel","r",["ion channels"]),
+  A("a GPCR","r",["gpcrs","g protein coupled receptor"]),
+  A("a receptor tyrosine kinase","d",["rtk","receptor kinase"]),
+  A("nuclear localisation","d",["nuclear import","nuclear export","nls"]),
+  A("protein degradation","d",["a degron","degrons"]),
+  A("base editors","d",["base editing","prime editing"]),
+  A("dCas9 activators","d",["dcas9 vpr","crispra"]),
+  A("histone modifiers","d",["epigenetic editing"]),
+  A("DNA methyltransferases","k",["dnmt"]),
+  A("myosin","d"), A("kinesin","d"), A("dynein","d"),
+  A("actin regulators","d",["actin polymerisation","arp2 3"]),
+  A("integrins","d"), A("cadherins","k"),
+  A("protein-protein interactions","r",["dimerisation","protein interactions"]),
+  A("membrane recruitment","d",["protein translocation","recruitment to the membrane"]),
+  A("phase separation","d",["condensates","optodroplets"]),
+  A("apoptosis","d",["cell death"]),
+  A("the cell cycle","d"),
+  A("calcium signalling","d",["calcium influx"]),
+  A("neurotransmitter release","d",["synaptic release"]),
+  A("insulin secretion","k"),
+  A("a nanobody","k",["optogenetic nanobody"]),
+  A("an antibody","k")
+]},
+/* ================= DANA-FARBER ================= */
+{cat:"dfci", prompt:"Name a person woven into Dana-Farber's history.", answers:[
+  A("Sidney Farber","s",["dr farber","farber"]),
+  A("Charles A. Dana","s",["charles dana","dana"]),
+  A("Einar Gustafson","r",["jimmy","the original jimmy"]),
+  A("Ted Williams","s"), A("Tom Yawkey","r",["yawkey","jean yawkey"]),
+  A("Benjamin Ebert","r",["ben ebert","ebert"]),
+  A("Laurie Glimcher","r",["glimcher"]),
+  A("William Kaelin","r",["bill kaelin","kaelin"]),
+  A("Baruj Benacerraf","r",["benacerraf"]),
+  A("Emil Frei","r",["tom frei","emil frei iii"]),
+  A("David Nathan","d",["nathan"]),
+  A("Edward Benz","d",["ed benz","benz"]),
+  A("Gordon Freeman","d",["freeman"]),
+  A("Lee Nadler","d",["nadler"]),
+  A("Stuart Orkin","d",["orkin"]),
+  A("Alan D'Andrea","d",["dandrea"]),
+  A("Pasi Jänne","d",["pasi janne","janne"]),
+  A("Stephen Sallan","d",["sallan"]),
+  A("Judy Garber","d",["garber"]),
+  A("Paul Richardson","d",["richardson"]),
+  A("Scott Armstrong","d",["armstrong"]),
+  A("Kimberly Stegmaier","d",["stegmaier"]),
+  A("Todd Golub","d",["golub"]),
+  A("Bruce Johnson","d"),
+  A("Stephen Hodi","d",["f stephen hodi","hodi"]),
+  A("Mary Lasker","d",["mary woodard lasker","lasker"]),
+  A("Louis Diamond","k",["louis k diamond","diamond"]),
+  A("Emil Freireich","k",["freireich"]),
+  A("Michael DeBakey","k",["debakey"]),
+  A("Vijay Sankaran","k",["sankaran"]),
+  A("Philip Kranzusch","k",["kranzusch"]),
+  A("Geoffrey Shapiro","k"), A("Peter Sicinski","k"),
+  A("Ralph Edwards","d",["the radio host"]),
+  A("Lou Perini","d",["louis perini","perini"]),
+  A("Carl Yastrzemski","d",["yaz","yastrzemski"]),
+  A("Mike Andrews","k"), A("Ken Coleman","k"),
+  A("Larry Lucchino","k",["lucchino"]),
+  A("Tim Wakefield","k",["wakefield"])
+]},
+{cat:"dfci", prompt:"Name something connected to the Jimmy Fund.", answers:[
+  A("the Boston Red Sox","s",["red sox"]),
+  A("Fenway Park","s",["the fenway sign","the jimmy fund sign"]),
+  A("Ted Williams","s"),
+  A("the Boston Braves","s",["braves"]),
+  A("Einar Gustafson","r",["the real jimmy","jimmy"]),
+  A("Sidney Farber","s",["farber"]),
+  A("1948","r",["founded in 1948","nineteen forty eight"]),
+  A("Truth or Consequences","r",["the radio show","the radio broadcast"]),
+  A("Ralph Edwards","d",["the host"]),
+  A("the Variety Club of New England","d",["variety childrens charity","the variety club"]),
+  A("a television set","r",["a tv for jimmy","the tv"]),
+  A("the Pan-Mass Challenge","s",["pmc","the bike ride"]),
+  A("the Jimmy Fund Walk","s",["the boston marathon jimmy fund walk","the walk"]),
+  A("Jimmy Fund Golf","r",["the golf tournament"]),
+  A("the Scooper Bowl","r",["ice cream festival"]),
+  A("the Radio-Telethon","r",["weei jimmy fund radio telethon","the telethon","weei"]),
+  A("the Jimmy Fund Clinic","s",["the clinic"]),
+  A("the Dana-Farber Marathon Challenge","d",["marathon challenge","the marathon team"]),
+  A("New Sweden, Maine","d",["maine","new sweden"]),
+  A("lymphoma","d",["jimmy had lymphoma"]),
+  A("Tom Yawkey","r",["the yawkeys"]),
+  A("Carl Yastrzemski","d",["yaz"]),
+  A("the Impossible Dream","d",["the 1967 team","1967 world series share"]),
+  A("the Green Monster","d",["pieces of the left field wall"]),
+  A("Jimmy Fund Captains","d",["a jimmy fund captain"]),
+  A("Jimmy Fund Day at Fenway","d",["fantasy day"]),
+  A("the Theater Collections Program","d",["movie theatre collections","the theatre collection"]),
+  A("$200,000","d",["two hundred thousand dollars","the first year total"]),
+  A("the Ted Williams 406 Club","k",["406 club"]),
+  A("the Farber and Jimmy statue","k",["the bronze statue","jimmy fund way statue"]),
+  A("Jimmy Fund Way","d"),
+  A("the Massachusetts Chiefs of Police","k",["chiefs of police association"]),
+  A("Mike Andrews","k"), A("Ken Coleman","k"),
+  A("Larry Lucchino","k"),
+  A("Brock Holt","k"), A("Tom Caron","k"),
+  A("Tim Wakefield","k",["the 2004 trophy"]),
+  A("1998","k",["the 50th anniversary"]),
+  A("PMC Kids Rides","k"), A("Jimmy Fund Little League","k"),
+  A("the licence plate","k",["specialty license plate"]),
+  A("75 years","d",["the 75th anniversary","2023"])
+]},
+{cat:"dfci", prompt:"Name a Dana-Farber building, campus, address, or location.", answers:[
+  A("450 Brookline Avenue","s",["450 brookline ave","brookline avenue"]),
+  A("the Yawkey Center","s",["yawkey center for cancer care","yawkey"]),
+  A("the Dana Building","s",["charles a dana research laboratories","dana"]),
+  A("the Smith Building","r",["smith research laboratories","richard and susan smith"]),
+  A("the Jimmy Fund Building","r",["jimmy fund research laboratories"]),
+  A("the Jimmy Fund Clinic","s",["the clinic"]),
+  A("the Longwood Medical Area","s",["longwood","the longwood campus"]),
+  A("the Longwood Center","r",["lc","longwood center building"]),
+  A("Jimmy Fund Way","r"),
+  A("Binney Street","d",["44 binney street"]),
+  A("Boston","s"), A("Brookline","r"),
+  A("Chestnut Hill","r"), A("Milford","d"), A("Foxborough","d"),
+  A("Londonderry","d",["londonderry new hampshire","new hampshire"]),
+  A("Merrimack Valley","d"), A("South Shore","d"),
+  A("Attleboro","d"), A("Brighton","d"),
+  A("the Louis B. Mayer Research Laboratories","k",["mayer labs"]),
+  A("the Lavine Bekenstein Cancer Hospital","d",["the future cancer hospital","the new hospital"]),
+  A("One Joslin Place","k",["the joslin site"]),
+  A("Brigham and Women's Hospital","s",["the brigham","bwh"]),
+  A("Boston Children's Hospital","s",["childrens hospital"]),
+  A("Beth Israel Deaconess","r",["bidmc","beth israel"]),
+  A("Harvard Medical School","s",["hms"]),
+  A("the Joslin Diabetes Center","d",["joslin"]),
+  A("the Blum Resource Room","k",["blum patient and family resource center"]),
+  A("the Whittier Street Health Center","k",["whittier street"]),
+  A("the Butaro Cancer Center","k",["butaro","rwanda"]),
+  A("the Ning Zhao and Ge Li Simulation Center","k",["the simulation center"]),
+  A("the Dana-Farber Food Pantry","k",["the food pantry"]),
+  A("the chapel","k"),
+  A("275,000 square feet","k",["the yawkey center size"]),
+  A("14 floors","k",["fourteen storeys"]),
+  A("17 floors","k",["seventeen floors","the dana building height"]),
+  A("1952","d",["the jimmy fund building opened in 1952"]),
+  A("2011","d",["the yawkey center opened in 2011"]),
+  A("360 Longwood Avenue","d",["360 longwood"]),
+  A("10 Brookline Place","k",["brookline place"]),
+  A("Longwood Avenue","r"),
+  A("Avenue Louis Pasteur","d"), A("Shattuck Street","k"),
+  A("Francis Street","d"), A("Blackfan Circle","k"),
+  A("Brigham Circle","d"), A("Mission Hill","d"),
+  A("the Fenway","r"),
+  A("Longwood station","d",["the longwood t stop"]),
+  A("Ruggles station","d",["ruggles"]),
+  A("Fenway station","k"),
+  A("the Longwood shuttle","d",["the m2 shuttle","the m2"]),
+  A("the bridge to the Brigham","d",["the connecting bridge","the sky bridge"]),
+  A("the infusion floors","d",["infusion suites"]),
+  A("the Clinical Research Center","d"),
+  A("Harvard Medical School quad","k",["the hms quad"])
+]},
+{cat:"dfci", prompt:"Name a discovery, drug, or advance that came out of Dana-Farber.", answers:[
+  A("aminopterin","s",["the first chemotherapy","folic acid antagonist"]),
+  A("chemotherapy","s",["cancer chemotherapy"]),
+  A("the first leukaemia remissions","s",["first remissions in childhood leukemia","all remissions"]),
+  A("combination chemotherapy","r"),
+  A("PD-L1","s",["the discovery of pd l1","checkpoint blockade"]),
+  A("checkpoint inhibitors","s",["immune checkpoint therapy","immunotherapy"]),
+  A("nivolumab","r",["opdivo"]),
+  A("CAR-T therapy","r",["car t cells","ide cel","idecabtagene vicleucel"]),
+  A("gefitinib","r",["iressa","egfr inhibitors"]),
+  A("imatinib","r",["gleevec","glivec"]),
+  A("bortezomib","r",["velcade"]),
+  A("lenalidomide","r",["revlimid"]),
+  A("actinomycin D","d",["wilms tumour treatment"]),
+  A("the CA-125 test","d",["ca 125","ovarian cancer blood test"]),
+  A("the RB-1 gene","d",["retinoblastoma gene","rb gene"]),
+  A("the RAS gene","d",["ras"]),
+  A("the T-cell receptor","d",["human t cell receptor"]),
+  A("CD19 and CD20","d",["the b cell antigens","cd20","cd19"]),
+  A("bone marrow transplantation","d",["autologous bone marrow transplant","marrow purging"]),
+  A("limb-salvage surgery","d",["neoadjuvant chemotherapy","osteosarcoma treatment"]),
+  A("platelet transfusion","d",["platelet preservation"]),
+  A("Li-Fraumeni syndrome","d",["p53 inheritance","li fraumeni"]),
+  A("the Fanconi anaemia pathway","d",["fanconi anemia","fanconi brca link"]),
+  A("BCL11A","d",["the fetal hemoglobin switch","sickle cell gene therapy"]),
+  A("hydroxyurea","k",["sickle cell therapy"]),
+  A("endostatin","d",["the first human endostatin study"]),
+  A("sipuleucel-T","d",["provenge","the first cancer vaccine"]),
+  A("belzutifan","d",["hif 2 alpha inhibitor"]),
+  A("vorasidenib","d",["the indigo trial","idh inhibitor"]),
+  A("olaparib","d",["parp inhibitor","lynparza"]),
+  A("avelumab and axitinib","k"),
+  A("CDK4/6 inhibitors","d",["cdk4 6","palbociclib"]),
+  A("neoantigen vaccines","d",["personal neoantigen vaccine"]),
+  A("targeted protein degradation","d",["protein degraders","degrader therapy"]),
+  A("MatchMiner","k"), A("PREMMplus","k"),
+  A("Project Achilles","k"), A("Profile","k",["the profile program"]),
+  A("BH3 profiling","k"),
+  A("beige fat","k",["beige fat cells"]),
+  A("novobiocin","k"),
+  A("erythropoietin receptor","k",["epo receptor"]),
+  A("DOT1L","k"),
+  A("gene expression microarrays","k",["expression profiling of leukemia"]),
+  A("daraxonrasib","k"), A("revumenib","k"), A("tirabrutinib","k"),
+  A("immunotoxins","k"), A("PDGF","k",["platelet derived growth factor"])
+]},
+{cat:"dfci", prompt:"Name a Dana-Farber centre, department, programme, or partner.", answers:[
+  A("the Department of Cancer Biology","s",["cancer biology"]),
+  A("Medical Oncology","s",["the department of medical oncology"]),
+  A("Pediatric Oncology","s",["the department of pediatric oncology"]),
+  A("Radiation Oncology","s"),
+  A("Cancer Immunology and Virology","r",["cancer immunology"]),
+  A("Data Science","r",["the department of data science"]),
+  A("Pathology","r"), A("Imaging","d"), A("Supportive Oncology","d"),
+  A("the Belfer Center","r",["belfer center for applied cancer science","the belfer office","belfer"]),
+  A("the Susan F. Smith Center for Women's Cancers","r",["smith center","womens cancers center"]),
+  A("the Jerome Lipper Multiple Myeloma Center","d",["lipper center","the myeloma center"]),
+  A("the Chen-Huang Center for EGFR Mutant Lung Cancers","d",["chen huang center"]),
+  A("the Zakim Center for Integrative Therapies","d",["zakim center"]),
+  A("the Center for Cancer Genomics","d"),
+  A("the Center for Cancer Systems Biology","d"),
+  A("the Center for DNA Damage and Repair","d"),
+  A("the Center for Functional Cancer Epigenetics","d"),
+  A("the Center for RAS Therapeutics","d"),
+  A("the Chemical Biology Program","r",["chemical biology"]),
+  A("the Center for Cancer Vaccines","d"),
+  A("the Center for Patient Derived Models","d",["cpdm"]),
+  A("the Hale Family Center for Pancreatic Cancer Research","d",["hale center"]),
+  A("the Bing Center for Waldenström's Macroglobulinemia","k",["bing center"]),
+  A("the Claudia Adams Barr Program","k",["barr program"]),
+  A("the Perini Family Survivors' Center","k",["perini center"]),
+  A("the McGraw/Patterson Center for Population Sciences","k"),
+  A("the Mellen and Eisenson Family Center for BRCA","k"),
+  A("the Cantor Center for Research in Nursing","k",["cantor center"]),
+  A("the Center for Global Health","d"),
+  A("the Gelb Center","k",["arthur and linda gelb center"]),
+  A("the David B. Perini Jr. Quality of Life Clinic","k",["perini quality of life clinic"]),
+  A("the Pediatric Advanced Care Team","k",["pact"]),
+  A("the DFCI ALL Consortium","d",["the all consortium"]),
+  A("Dana-Farber/Boston Children's","s",["dana farber boston childrens cancer and blood disorders center"]),
+  A("Brigham and Women's Hospital","s",["the brigham","bwh"]),
+  A("the Harvard Cancer Consortium","r",["dana farber harvard cancer center","df hcc"]),
+  A("the Broad Institute","r",["broad"]),
+  A("Mass General Brigham","r",["mgb"]),
+  A("Beth Israel Deaconess","r",["the bidmc collaboration","bidmc"]),
+  A("the Parker Institute","d",["parker institute for cancer immunotherapy"]),
+  A("Harvard Medical School","s",["hms"]),
+  A("the Dana-Farber Campaign","d",["the campaign"]),
+  A("Friends of Dana-Farber","k"),
+  A("the Helen Gurley Brown Presidential Initiative","k"),
+  A("Dana-Farber Direct Connect","k"),
+  A("the Cancer Care Collaborative","k",["community care collaborative"]),
+  A("the Center for AIDS Research","d"),
+  A("the Center for Experimental Medicine","k"),
+  A("the Centers for Early Detection and Interception","k")
+]},
+/* ===== ZHOU-LAB SCIENCE, wider answer spaces (4 prompts) ===== */
+{cat:"zhou", prompt:"Name a targeted protein degradation modality or TAC-style acronym.", answers:[
+  A("PROTAC","s",["protacs","proteolysis targeting chimera"]),
+  A("molecular glue","s",["molecular glue degrader","glue degrader"]),
+  A("TransTAC","s",["transtacs","transferrin receptor targeting chimera"]),
+  A("LYTAC","r",["lytacs","lysosome targeting chimera"]),
+  A("degrader","s",["targeted protein degradation","tpd"]),
+  A("dTAG","r",["dtag system"]),
+  A("Trim-Away","r",["trimaway"]),
+  A("AUTAC","r",["autophagy targeting chimera"]),
+  A("ATTEC","r",["autophagosome tethering compound"]),
+  A("RIBOTAC","r",["ribonuclease targeting chimera"]),
+  A("bioPROTAC","d",["bio protac","protein based protac"]),
+  A("AbTAC","d",["antibody based protac"]),
+  A("KineTAC","d",["cytokine receptor targeting chimera"]),
+  A("GlueTAC","d"), A("PhotoPROTAC","d",["photac","light activated protac"]),
+  A("SNIPER","d",["specific and nongenetic iap dependent protein eraser"]),
+  A("SARD","d",["selective androgen receptor degrader"]),
+  A("SERD","d",["selective estrogen receptor degrader","fulvestrant"]),
+  A("CMA-targeting chimera","k",["chaperone mediated autophagy degrader"]),
+  A("MoDE","k",["molecular degrader of extracellular proteins"]),
+  A("ATAC","k",["antibody targeting chimera"]),
+  A("ROTAC","k"), A("TAC","s",["targeting chimera"]),
+  A("thalidomide","r",["imid","immunomodulatory drug"]),
+  A("lenalidomide","r",["revlimid"]), A("pomalidomide","d"),
+  A("indisulam","k"), A("cereblon","r",["crbn"]),
+  A("VHL","r",["von hippel lindau","vhl ligand"]),
+  A("MDM2","d"), A("IAP","d",["ciap1","xiap"]),
+  A("DCAF15","k"), A("RNF4","k"), A("KEAP1","k"),
+  A("E3 ligase","s",["e3 ubiquitin ligase","ubiquitin ligase"]),
+  A("the proteasome","s",["26s proteasome","ubiquitin proteasome system"]),
+  A("the lysosome","s",["lysosomal degradation"]),
+  A("ARV-471","k",["vepdegestrant"]), A("ARV-110","k",["bavdegalutamide"]),
+  A("antibody-drug conjugate","r",["adc"]),
+  A("hydrophobic tagging","d",["hyt","hydrophobic tag"]),
+  A("Boc3-Arg","k"),
+  A("a chemical inducer of proximity","d",["cip","induced proximity"]),
+  A("dBET1","d"), A("MZ1","d"), A("ARV-825","k"),
+  A("BRD4","r",["brd4 degrader"]), A("GSPT1","d"),
+  A("CC-885","k"), A("CC-90009","k"),
+  A("auxin-inducible degron","r",["aid","aid2","osTIR1"]),
+  A("the SMASh tag","k"),
+  A("a destabilising domain","d",["dd degron","shield 1"]),
+  A("FKBP12 F36V","d",["dtag degron"]),
+  A("bump-and-hole","k",["bump hole"]),
+  A("20S degraders","k",["ubiquitin independent degradation"]),
+  A("ternary complex","r",["the ternary complex"]),
+  A("cooperativity","d"),
+  A("the hook effect","d"),
+  A("catalytic degradation","d",["sub stoichiometric","event driven pharmacology"]),
+  A("neosubstrate","d",["neosubstrates"]),
+  A("CRBN neosubstrates","d",["ikzf1","ikzf3","ikaros","aiolos"]),
+  A("GTAC","d",["gpcr targeting chimera"]),
+  A("PSurf","k"),
+  A("deubiquitinase targeting","k",["dubtac"])
+]},
+{cat:"zhou", prompt:"Name a receptor or route a cell uses to pull something inside and destroy it.", answers:[
+  A("transferrin receptor","s",["tfr1","tfr","cd71","transferrin receptor 1"]),
+  A("endocytosis","s",["receptor mediated endocytosis"]),
+  A("clathrin-mediated endocytosis","s",["clathrin","clathrin coated pit"]),
+  A("the lysosome","s",["lysosomal compartment"]),
+  A("the proteasome","s"), A("autophagy","s",["autophagosome"]),
+  A("phagocytosis","s"), A("macropinocytosis","r"),
+  A("the early endosome","r",["endosome"]), A("the late endosome","r"),
+  A("the recycling endosome","r"), A("the trans-Golgi network","d",["tgn"]),
+  A("caveolae","r",["caveolin mediated endocytosis"]),
+  A("CI-M6PR","r",["cation independent mannose 6 phosphate receptor","m6pr","igf2r"]),
+  A("ASGPR","r",["asialoglycoprotein receptor","ashwell morell receptor"]),
+  A("LRP1","d",["low density lipoprotein receptor related protein 1"]),
+  A("the LDL receptor","r",["ldlr"]),
+  A("FcRn","d",["neonatal fc receptor"]),
+  A("sortilin","d"), A("integrins","d",["integrin"]),
+  A("EGFR internalisation","d",["egfr downregulation"]),
+  A("CXCR4","d"), A("CXCR7","k"), A("folate receptor","d"),
+  A("the mannose receptor","d",["cd206"]),
+  A("scavenger receptors","d",["cd36","sr a"]),
+  A("Rab5","d"), A("Rab7","d"), A("Rab11","d"),
+  A("ESCRT","d",["escrt machinery","multivesicular body","mvb"]),
+  A("cathepsins","d",["cathepsin b","cathepsin d","lysosomal proteases"]),
+  A("v-ATPase","d",["vacuolar atpase","lysosomal acidification"]),
+  A("LAMP1","d"), A("LAMP2A","k",["chaperone mediated autophagy"]),
+  A("ubiquitin","s"), A("p62","d",["sqstm1"]), A("LC3","d",["lc3b","atg8"]),
+  A("dynamin","d"), A("AP2","k",["adaptor protein 2"]),
+  A("retromer","k"), A("TMEM192","k"),
+  A("efferocytosis","k"), A("trogocytosis","k"),
+  A("the ERAD pathway","k",["er associated degradation"]),
+  A("p97","k",["vcp"])
+]},
+{cat:"zhou", prompt:"Name a fluorescent or luminescent protein used to build biosensors.", answers:[
+  A("GFP","s",["green fluorescent protein","egfp"]),
+  A("mCherry","s"), A("YFP","s",["yellow fluorescent protein"]),
+  A("CFP","s",["cyan fluorescent protein"]), A("RFP","s",["red fluorescent protein"]),
+  A("BFP","r",["blue fluorescent protein","ebfp"]),
+  A("firefly luciferase","s",["luciferase","fluc"]),
+  A("NanoLuc","r",["nanoluciferase","nluc"]),
+  A("Renilla luciferase","r",["rluc"]), A("Gaussia luciferase","d",["gluc"]),
+  A("HaloTag","r"), A("SNAP-tag","r"), A("CLIP-tag","d"),
+  A("mNeonGreen","r"), A("mScarlet","r"), A("mTurquoise","d"),
+  A("Venus","r"), A("Citrine","d"), A("Cerulean","d"), A("mOrange","d"),
+  A("tdTomato","r",["dtomato","tomato"]), A("DsRed","d"),
+  A("mRuby","d"), A("mKate","d"), A("mPlum","k"), A("mEmerald","k"),
+  A("sfGFP","d",["superfolder gfp"]), A("split GFP","d",["gfp11","split gfp complementation"]),
+  A("split luciferase","r",["luciferase complementation","nanobit"]),
+  A("Dronpa","d",["photoswitchable dronpa"]),
+  A("PA-GFP","d",["photoactivatable gfp"]),
+  A("Kaede","d"), A("Dendra2","d",["dendra"]), A("mEos","d",["meos3","meos4"]),
+  A("PAmCherry","k"), A("Kikume","k",["kikgr"]),
+  A("iRFP","d",["infrared fluorescent protein"]), A("miRFP","k"),
+  A("smURFP","k"), A("UnaG","k"),
+  A("GCaMP","r",["jgcamp","calcium sensor"]), A("RCaMP","d"),
+  A("iGluSnFR","d",["glutamate sensor"]), A("dLight","d",["dopamine sensor"]),
+  A("GRAB sensors","k"), A("pHluorin","d",["ph sensitive gfp"]),
+  A("roGFP","k",["redox sensitive gfp"]), A("HyPer","k",["hydrogen peroxide sensor"]),
+  A("Perceval","k",["atp sensor"]), A("Laconic","k",["lactate sensor"]),
+  A("ratiometric FRET sensor","d",["fret biosensor","cameleon"]),
+  A("AKAR","k",["pka activity reporter"]), A("EKAR","k",["erk activity reporter"]),
+  A("Fucci","k",["cell cycle reporter"]),
+  A("beta-galactosidase","r",["lacz","x gal"]),
+  A("alkaline phosphatase","d",["seap"]),
+  A("horseradish peroxidase","r",["hrp"]),
+  A("APEX2","d",["apex"]), A("TurboID","d",["bioid","miniturbo"]),
+  A("aequorin","k"), A("phycoerythrin","d",["pe"]),
+  A("allophycocyanin","k",["apc"]), A("Alexa Fluor","r",["alexa 488","alexa dye"]),
+  A("Cy5","r",["cy3","cyanine dye"]), A("DAPI","s"),
+  A("Hoechst","r"), A("FITC","r"), A("propidium iodide","d",["pi stain"])
+]},
+{cat:"zhou", prompt:"Name any light- or drug-controlled protein switch from the chemical biology toolbox.", answers:[
+  A("Dronpa","s",["pddronpa","photoswitchable dronpa","dronpa dimer"]),
+  A("LOV domain","s",["lov","aslov2","lov2","light oxygen voltage domain"]),
+  A("CRY2","s",["cryptochrome 2","cry2 cib1","cibn"]),
+  A("phytochrome B","r",["phyb","phyb pif","pif6","pif3"]),
+  A("UVR8","d"), A("BphP","d",["bacterial phytochrome"]),
+  A("Magnets","d",["pmag nmag","magnet system"]),
+  A("iLID","d",["improved light inducible dimer","ssra ssrb"]),
+  A("TULIP","d",["tunable light controlled interacting protein tags"]),
+  A("VVD","d",["vivid"]), A("EL222","d"), A("CPH1","k"),
+  A("Cph8","k"), A("PhoCl","k",["photocleavable protein"]),
+  A("CcaS/CcaR","k"), A("channelrhodopsin","s",["chr2","channelrhodopsin 2"]),
+  A("halorhodopsin","d",["nphr"]), A("archaerhodopsin","d",["arch"]),
+  A("bacteriorhodopsin","d"), A("opsins","r",["opsin"]),
+  A("rapamycin dimerisation","s",["fkbp frb","rapalog","chemically induced dimerization"]),
+  A("FKBP","r",["fkbp12"]), A("FRB","r"),
+  A("abscisic acid system","d",["abi pyl","aba inducible"]),
+  A("gibberellin system","d",["gid1 gai","ga3 am"]),
+  A("auxin-inducible degron","r",["aid","osTIR1","auxin degron"]),
+  A("dTAG","d",["dtag 13","fkbp12 f36v degron"]),
+  A("SMASh tag","k"), A("DD degron","d",["destabilizing domain","shield 1"]),
+  A("tetracycline system","s",["tet on","tet off","doxycycline inducible"]),
+  A("Cre-lox","s",["cre recombinase","loxp","creert2","tamoxifen inducible cre"]),
+  A("FLP-FRT","d",["flp recombinase","flippase"]),
+  A("estrogen receptor fusion","d",["ert2","4 hydroxytamoxifen"]),
+  A("coumermycin dimerisation","k",["gyrb coumermycin"]),
+  A("SLF-TMP","k"), A("HaloTag ligand dimeriser","k",["halo tag chemical dimerizer"]),
+  A("caged compounds","d",["photocaged","uncaging"]),
+  A("azobenzene photoswitch","d",["azobenzene"]),
+  A("photocleavable linker","d"),
+  A("split intein","d",["intein splicing"]),
+  A("degron","r"), A("optogenetic clustering","d",["cry2 clustering","optodroplet"]),
+  A("Opto-CRAC","k"), A("OptoSOS","k"), A("optoFGFR","k")
+]},
+/* ============ BOSTON & HARVARD (4 prompts) ============ */
+{cat:"boston", prompt:"Name a Boston landmark, institution, or local legend.", answers:[
+  A("Fenway Park","s"), A("Boston Common","s"), A("the Freedom Trail","s"),
+  A("Faneuil Hall","s",["funnel hall"]), A("Quincy Market","s"),
+  A("the Boston Tea Party","s"), A("Paul Revere","s",["paul revere's ride","midnight ride"]),
+  A("the USS Constitution","s",["old ironsides"]), A("Bunker Hill","s"),
+  A("the Charles River","s"), A("the Boston Marathon","s"),
+  A("the Green Monster","s"), A("the Red Sox","s",["boston red sox"]),
+  A("Boston Harbor","s"), A("Logan Airport","s",["logan"]),
+  A("the Public Garden","s"), A("Beacon Hill","s"), A("the North End","s"),
+  A("Back Bay","s"), A("Newbury Street","s"),
+  A("the Citgo sign","r"), A("the Swan Boats","r"), A("the Old North Church","r"),
+  A("Boston Public Library","r",["bpl"]), A("Trinity Church","r"),
+  A("the Prudential Tower","r",["the pru","prudential center"]),
+  A("the Hancock Tower","r",["john hancock tower","200 clarendon"]),
+  A("the Esplanade","r"), A("the Hatch Shell","r"),
+  A("the Museum of Fine Arts","r",["mfa"]), A("the New England Aquarium","r"),
+  A("Symphony Hall","r"), A("the Boston Symphony Orchestra","r",["bso","boston pops"]),
+  A("TD Garden","r",["the garden","boston garden"]),
+  A("the Celtics","r",["boston celtics"]), A("the Bruins","r",["boston bruins"]),
+  A("the Zakim Bridge","r",["leonard zakim bridge","zakim"]),
+  A("Copley Square","r"), A("the Big Dig","r"),
+  A("Massachusetts Avenue","r",["mass ave"]), A("Chinatown","r"),
+  A("South Boston","r",["southie"]), A("the Seaport","r",["seaport district"]),
+  A("Duck Tours","r",["boston duck tours","duck boats"]),
+  A("Make Way for Ducklings","r",["the duckling statues"]),
+  A("the Isabella Stewart Gardner Museum","d",["gardner museum"]),
+  A("the Mapparium","d"), A("the Emerald Necklace","d"),
+  A("the Arnold Arboretum","d"), A("Mount Auburn Cemetery","d"),
+  A("the Granary Burying Ground","d"), A("King's Chapel","d"),
+  A("the Old State House","d"), A("the Boston Massacre","d"),
+  A("Castle Island","d"), A("Dorchester Heights","d"),
+  A("the Bunker Hill Monument","d"), A("the Longfellow Bridge","d",["salt and pepper bridge"]),
+  A("the Harvard Bridge","d"), A("the Boston Athenaeum","d"),
+  A("Franklin Park Zoo","d"), A("the Blue Hills","d"),
+  A("Fort Point","d"), A("the Charles River Esplanade","d"),
+  A("the Smoot","k",["smoots","smoot marks"]),
+  A("the Great Molasses Flood","k",["molasses flood","molasses disaster"]),
+  A("the Gardner Museum heist","k",["the gardner heist"]),
+  A("the Curse of the Bambino","k",["curse of the babe"]),
+  A("the Pesky Pole","k"), A("Boston Light","k"),
+  A("Deer Island","k"), A("Spectacle Island","k"),
+  A("the Steaming Kettle","k",["the kettle"]),
+  A("Scollay Square","k"), A("the Tremont Street subway","k",["first subway in america"]),
+  A("Fort Warren","k",["the lady in black"]),
+  A("Durgin-Park","k"), A("Filene's Basement","k"),
+  A("the Brink's Job","k",["the great brinks robbery"]),
+  A("James Michael Curley","k")
+]},
+{cat:"boston", prompt:"Name something distinctly Harvard.", answers:[
+  A("Harvard Yard","s"), A("the John Harvard statue","s",["john harvard"]),
+  A("Widener Library","s",["widener"]), A("Harvard Square","s"),
+  A("Veritas","s",["the veritas motto"]), A("crimson","s",["harvard crimson"]),
+  A("Harvard Medical School","s",["hms"]), A("Harvard Business School","s",["hbs"]),
+  A("Harvard Law School","s",["hls"]), A("the Charles River","s"),
+  A("the Harvard-Yale game","s",["the game","harvard yale"]),
+  A("Harvard College","s"), A("Memorial Hall","r",["mem hall"]),
+  A("Memorial Church","r"), A("Massachusetts Hall","r",["mass hall"]),
+  A("Annenberg Hall","r",["annenberg","the freshman dining hall"]),
+  A("the houses","r",["harvard houses","house system"]),
+  A("Lowell House","r"), A("Eliot House","r"), A("Adams House","r"),
+  A("Dunster House","r"), A("Kirkland House","r"), A("Leverett House","r"),
+  A("Quincy House","r"), A("Mather House","r"), A("Winthrop House","r"),
+  A("Currier House","r"), A("Pforzheimer House","r"), A("Cabot House","r"),
+  A("the Harvard Crimson newspaper","r",["harvard crimson newspaper","the student newspaper"]),
+  A("the Hasty Pudding","r",["hasty pudding club","hasty pudding theatricals"]),
+  A("the Harvard Lampoon","r",["the lampoon"]),
+  A("Harvard Yard's gates","d"), A("the Science Center","r"),
+  A("Sanders Theatre","d"), A("the Fogg Museum","d",["harvard art museums"]),
+  A("the Peabody Museum","d"), A("the Harvard Museum of Natural History","d"),
+  A("the Glass Flowers","d",["ware collection of glass flowers"]),
+  A("Houghton Library","d"), A("Lamont Library","d"),
+  A("the Harvard Forest","d"), A("the Arnold Arboretum","d"),
+  A("the Harvard Observatory","d",["harvard college observatory"]),
+  A("Harvard T.H. Chan School of Public Health","d",["chan school","harvard school of public health"]),
+  A("the Kennedy School","d",["hks","harvard kennedy school"]),
+  A("the Divinity School","d",["harvard divinity school"]),
+  A("the Radcliffe Institute","d",["radcliffe","radcliffe college"]),
+  A("the Harvard Corporation","d"), A("final clubs","d"),
+  A("primal scream","k"), A("the Harvard Computers","k",["pickering's harem","the women computers"]),
+  A("Harvard's three lies","k",["statue of three lies"]),
+  A("the Harvard Mark I","k",["mark i computer"]),
+  A("Gore Hall","k"), A("the Harvard Bixi","k",["the harvard stele","the turtle stele"]),
+  A("the Harvard Bridge Smoot","k",["smoots"]),
+  A("Harvard's 1636 founding","k",["founded in 1636","1636"]),
+  A("the Dunster House Pudding","k"), A("the Porcellian Club","k")
+]},
+{cat:"boston", prompt:"Name a university, college, or hospital in the Boston area.", answers:[
+  A("Harvard","s",["harvard university"]), A("MIT","s",["massachusetts institute of technology"]),
+  A("Boston University","s",["bu"]), A("Boston College","s",["bc"]),
+  A("Northeastern","s",["northeastern university"]), A("Tufts","s",["tufts university"]),
+  A("Massachusetts General Hospital","s",["mgh","mass general"]),
+  A("Brigham and Women's Hospital","s",["the brigham","bwh"]),
+  A("Boston Children's Hospital","s",["childrens hospital","bch"]),
+  A("Dana-Farber Cancer Institute","s",["dana farber","dfci"]),
+  A("Beth Israel Deaconess","r",["bidmc","beth israel"]),
+  A("Tufts Medical Center","r"), A("Brandeis","r",["brandeis university"]),
+  A("Wellesley","r",["wellesley college"]), A("Babson","r",["babson college"]),
+  A("Berklee","r",["berklee college of music"]),
+  A("Emerson","r",["emerson college"]), A("Suffolk University","r"),
+  A("UMass Boston","r",["university of massachusetts boston"]),
+  A("Simmons","r",["simmons university","simmons college"]),
+  A("the Broad Institute","r",["broad"]), A("the Whitehead Institute","r",["whitehead"]),
+  A("Boston Medical Center","r",["bmc"]),
+  A("Mass Eye and Ear","r",["massachusetts eye and ear"]),
+  A("Spaulding Rehabilitation","d"), A("McLean Hospital","d",["mclean"]),
+  A("Lesley University","d"), A("Bentley University","d"),
+  A("Olin College","d",["franklin w olin college"]),
+  A("Harvard Medical School","d",["hms"]),
+  A("MGH Institute of Health Professions","d"),
+  A("the Forsyth Institute","d"), A("Joslin Diabetes Center","d",["joslin"]),
+  A("Schepens Eye Research Institute","d"),
+  A("New England Baptist Hospital","d"), A("Newton-Wellesley Hospital","d"),
+  A("Mount Auburn Hospital","d"), A("Cambridge Health Alliance","d"),
+  A("Faulkner Hospital","d"), A("Carney Hospital","d"),
+  A("Massachusetts College of Pharmacy","d",["mcphs"]),
+  A("the Wyss Institute","d",["wyss"]), A("the Ragon Institute","d",["ragon"]),
+  A("Dana-Farber Brigham Cancer Center","k"),
+  A("Boston Hospital for Women","k"), A("the Peter Bent Brigham Hospital","k"),
+  A("Harvard Dental School","k",["harvard school of dental medicine"]),
+  A("the Boston Lying-In Hospital","k"),
+  A("Hebrew SeniorLife","k"), A("Shriners Children's Boston","k"),
+  A("the Jackson Laboratory","k")
+]},
+{cat:"boston", prompt:"Name a Boston neighbourhood or a stop on the T.", answers:[
+  A("Back Bay","s"), A("Beacon Hill","s"), A("the North End","s"),
+  A("South Boston","s",["southie"]), A("Charlestown","s"),
+  A("Dorchester","s",["dot"]), A("Roxbury","s"), A("Jamaica Plain","s",["jp"]),
+  A("Chinatown","s"), A("the Fenway","s",["fenway kenmore"]),
+  A("Allston","s"), A("Brighton","s"), A("the South End","s"),
+  A("Park Street","s",["park st"]), A("Kenmore","s",["kenmore square"]),
+  A("Harvard Square","s",["harvard"]), A("Downtown Crossing","s"),
+  A("Copley","s",["copley square"]), A("Government Center","s"),
+  A("the Red Line","s"), A("the Green Line","s"), A("the Orange Line","s"),
+  A("the Blue Line","s"), A("the Silver Line","r"),
+  A("Alewife","r"), A("Davis","r",["davis square"]), A("Porter","r",["porter square"]),
+  A("Central","r",["central square"]), A("Kendall","r",["kendall square","kendall mit"]),
+  A("Charles/MGH","r",["charles mgh"]), A("South Station","r"),
+  A("North Station","r"), A("Back Bay Station","r"),
+  A("Ruggles","r"), A("Longwood","r",["longwood medical area","lma"]),
+  A("Brookline Village","r"), A("Coolidge Corner","r"),
+  A("Haymarket","r"), A("Aquarium","r"), A("Maverick","r"),
+  A("Broadway","r"), A("Andrew","r"), A("JFK/UMass","r",["jfk umass"]),
+  A("Ashmont","d"), A("Braintree","d"), A("Quincy Center","d"),
+  A("Forest Hills","d"), A("Oak Grove","d"), A("Wonderland","d"),
+  A("Riverside","d"), A("Cleveland Circle","d"), A("Boston College","d",["bc"]),
+  A("Hynes Convention Center","d",["hynes"]), A("Prudential","d"),
+  A("Symphony","d"), A("Northeastern","d"), A("Museum of Fine Arts","d"),
+  A("Mission Hill","d"), A("West Roxbury","d"), A("Hyde Park","d"),
+  A("Mattapan","d"), A("Roslindale","d"), A("East Boston","d",["eastie"]),
+  A("Bay Village","k"), A("Leather District","k"), A("Fort Point","k"),
+  A("the Mattapan trolley","k",["mattapan high speed line","the ashmont mattapan line"]),
+  A("Science Park","k"), A("Bowdoin","k"), A("Chestnut Hill","k"),
+  A("Savin Hill","k"), A("Shawmut","k"), A("Fields Corner","k"),
+  A("Stony Brook","k"), A("Green Street","k"), A("Boylston","k"),
+  A("Arlington","k"), A("Suffolk Downs","k")
+]},
+
+/* ============ GENERAL SCIENCE (4 prompts) ============ */
+{cat:"science", prompt:"Name a Nobel-winning discovery, technique, or idea from the life sciences.", answers:[
+  A("the structure of DNA","s",["dna double helix","double helix"]),
+  A("penicillin","s"), A("insulin","s"), A("the polio vaccine","s"),
+  A("CRISPR","s",["crispr cas9","genome editing"]),
+  A("mRNA vaccines","s",["mrna vaccine technology","nucleoside modified mrna"]),
+  A("the genetic code","s"), A("PCR","s",["polymerase chain reaction"]),
+  A("monoclonal antibodies","s",["hybridoma technology"]),
+  A("green fluorescent protein","s",["gfp"]),
+  A("stem cell reprogramming","s",["ips cells","induced pluripotent stem cells","yamanaka factors"]),
+  A("checkpoint inhibition","s",["immune checkpoint therapy","ctla 4 and pd 1"]),
+  A("telomeres and telomerase","r",["telomerase"]),
+  A("RNA interference","r",["rnai","sirna"]),
+  A("the ribosome structure","r",["structure of the ribosome"]),
+  A("cryo-electron microscopy","r",["cryo em"]),
+  A("restriction enzymes","r"), A("reverse transcriptase","r"),
+  A("split genes","r",["introns","rna splicing"]),
+  A("prions","r"), A("apoptosis","r",["programmed cell death"]),
+  A("autophagy","r"), A("Helicobacter pylori and ulcers","r",["h pylori"]),
+  A("HPV and cervical cancer","r",["hpv"]), A("HIV discovery","r",["discovery of hiv"]),
+  A("hepatitis C virus","r"), A("the hepatitis B vaccine","d"),
+  A("in vitro fertilisation","r",["ivf"]),
+  A("the circadian clock","r",["circadian rhythm genes","period gene"]),
+  A("the oxygen sensing pathway","d",["hif 1 alpha","hypoxia sensing"]),
+  A("the sense of touch","d",["piezo channels","trp channels"]),
+  A("the olfactory receptor system","d",["odorant receptors","smell receptors"]),
+  A("place cells and grid cells","d",["the brain's gps","grid cells"]),
+  A("the ion channel","d",["patch clamp","potassium channel structure"]),
+  A("the sodium-potassium pump","d",["na k atpase"]),
+  A("ATP synthase","d",["chemiosmosis","the proton gradient"]),
+  A("protein folding and chaperones","d"),
+  A("the ubiquitin system","d",["ubiquitin mediated protein degradation","the proteasome"]),
+  A("G protein-coupled receptors","d",["gpcrs","g proteins"]),
+  A("nitric oxide signalling","d",["nitric oxide"]),
+  A("dendritic cells","d"), A("Toll-like receptors","d",["innate immunity receptors"]),
+  A("clonal selection","d"), A("antibody diversity","d",["v d j recombination"]),
+  A("the MHC","d",["major histocompatibility complex"]),
+  A("transposons","d",["jumping genes","mobile genetic elements"]),
+  A("oncogenes","d",["the cellular origin of oncogenes","src"]),
+  A("cell cycle regulators","d",["cyclins and cdks"]),
+  A("gene regulation in development","d",["homeobox genes","hox genes"]),
+  A("programmed cell death in C. elegans","d"),
+  A("the chemiosmotic theory","d"),
+  A("DNA sequencing","r",["sanger sequencing"]),
+  A("site-directed mutagenesis","d"),
+  A("phage display","d"), A("directed evolution of enzymes","d"),
+  A("click chemistry","d",["bioorthogonal chemistry"]),
+  A("single-molecule microscopy","d",["super resolution microscopy","sted","palm storm"]),
+  A("molecular machines","k"), A("quantum dots","k"),
+  A("optical tweezers","k"), A("the lipid bilayer model","k"),
+  A("the ozone hole","k"), A("DNA repair mechanisms","d",["base excision repair","nucleotide excision repair"]),
+  A("the Neanderthal genome","k",["ancient dna","paleogenomics"]),
+  A("the structure of haemoglobin","k",["myoglobin structure"]),
+  A("cholesterol metabolism and the LDL receptor","k",["ldl receptor"]),
+  A("the discovery of the neurotransmitter","k",["acetylcholine","chemical synapse"]),
+  A("the action potential","k",["hodgkin huxley"]),
+  A("the discovery of growth factors","k",["nerve growth factor","ngf"]),
+  A("microRNA","d",["mirna","lin 4 and let 7"])
+]},
+{cat:"science", prompt:"Name a model organism used in biology.", answers:[
+  A("mouse","s",["mus musculus","mice"]), A("rat","s",["rattus norvegicus"]),
+  A("E. coli","s",["escherichia coli"]),
+  A("yeast","s",["saccharomyces cerevisiae","budding yeast","bakers yeast"]),
+  A("fruit fly","s",["drosophila","drosophila melanogaster"]),
+  A("C. elegans","s",["caenorhabditis elegans","nematode","roundworm"]),
+  A("zebrafish","s",["danio rerio"]), A("Arabidopsis","s",["arabidopsis thaliana","thale cress"]),
+  A("Xenopus","s",["african clawed frog","xenopus laevis","frog"]),
+  A("chicken","s",["gallus gallus","chick embryo"]),
+  A("HeLa cells","s",["hela"]), A("rabbit","r"), A("pig","r",["sus scrofa"]),
+  A("rhesus macaque","r",["macaque","rhesus monkey"]),
+  A("guinea pig","r"), A("hamster","r",["chinese hamster"]),
+  A("maize","r",["corn","zea mays"]), A("sea urchin","r"),
+  A("planaria","r",["planarian","flatworm"]), A("Hydra","r"),
+  A("Dictyostelium","r",["slime mould","social amoeba"]),
+  A("Chlamydomonas","r",["green alga"]),
+  A("Neurospora","r",["bread mould","neurospora crassa"]),
+  A("S. pombe","r",["schizosaccharomyces pombe","fission yeast"]),
+  A("Bacillus subtilis","r",["b subtilis"]),
+  A("bacteriophage lambda","r",["phage lambda","lambda phage"]),
+  A("T4 bacteriophage","d",["phage t4"]), A("M13 phage","d"),
+  A("Aplysia","d",["sea slug","aplysia californica"]),
+  A("squid giant axon","d",["squid"]), A("leech","d"),
+  A("Tetrahymena","d"), A("Paramecium","d"), A("Euglena","d"),
+  A("Physcomitrella","d",["moss"]), A("tobacco","d",["nicotiana"]),
+  A("rice","d",["oryza sativa"]), A("Medicago","d"),
+  A("Ciona","d",["sea squirt","tunicate"]), A("amphioxus","d",["lancelet"]),
+  A("axolotl","d",["ambystoma"]), A("Anolis lizard","d",["anole"]),
+  A("zebra finch","d"), A("songbird","d"),
+  A("naked mole rat","d"), A("ferret","d"),
+  A("killifish","d",["nothobranchius"]), A("medaka","d"),
+  A("stickleback","d"), A("Daphnia","d",["water flea"]),
+  A("Tribolium","d",["flour beetle"]), A("honeybee","d",["apis mellifera"]),
+  A("Nasonia","k",["jewel wasp"]), A("Bombyx","k",["silkworm"]),
+  A("Trypanosoma","k",["trypanosome"]), A("Plasmodium","k",["malaria parasite"]),
+  A("Toxoplasma","k"), A("Leishmania","k"),
+  A("Mycobacterium smegmatis","k"), A("Caulobacter","k",["caulobacter crescentus"]),
+  A("Myxococcus","k"), A("Streptomyces","k"),
+  A("Vibrio fischeri","k"), A("Halobacterium","k"),
+  A("Thermus aquaticus","k",["taq"]), A("Deinococcus radiodurans","k"),
+  A("Volvox","k"), A("Nematostella","k",["starlet sea anemone"]),
+  A("Schmidtea","k"), A("Macrostomum","k"),
+  A("Oikopleura","k"), A("Trichoplax","k"),
+  A("Cavefish","k",["astyanax"]), A("Peromyscus","k",["deer mouse"]),
+  A("organoids","d"), A("iPSC-derived cells","d",["ipsc","induced pluripotent stem cells"]),
+  A("CHO cells","r"), A("HEK293 cells","r",["hek 293","hek"]),
+  A("Jurkat cells","d"), A("K562 cells","d"), A("U2OS cells","k"),
+  A("Vero cells","k"), A("3T3 cells","k",["nih 3t3"])
+]},
+{cat:"science", prompt:"Name a laboratory technique or assay.", answers:[
+  A("PCR","s",["polymerase chain reaction"]), A("qPCR","s",["real time pcr","quantitative pcr"]),
+  A("Western blot","s",["western"]), A("Northern blot","r"), A("Southern blot","r"),
+  A("ELISA","s",["enzyme linked immunosorbent assay"]),
+  A("gel electrophoresis","s",["agarose gel","sds page"]),
+  A("flow cytometry","s",["facs","fluorescence activated cell sorting"]),
+  A("microscopy","s",["light microscopy"]), A("immunofluorescence","s",["if staining"]),
+  A("DNA sequencing","s",["sanger sequencing","next generation sequencing","ngs"]),
+  A("cloning","s",["molecular cloning"]), A("transfection","s"),
+  A("CRISPR knockout","s",["crispr screen","gene editing"]),
+  A("cell culture","s",["tissue culture"]), A("immunohistochemistry","s",["ihc"]),
+  A("mass spectrometry","s",["mass spec","tandem ms"]),
+  A("chromatography","s",["hplc","fplc","size exclusion chromatography"]),
+  A("centrifugation","s",["ultracentrifugation","differential centrifugation"]),
+  A("microplate reader assay","r"), A("MTT assay","r",["cell viability assay","mts assay"]),
+  A("CCK-8 assay","d"), A("luciferase assay","r",["reporter assay"]),
+  A("co-immunoprecipitation","r",["co ip","immunoprecipitation","ip"]),
+  A("pull-down assay","r",["gst pulldown","his pulldown"]),
+  A("ChIP","r",["chromatin immunoprecipitation","chip seq"]),
+  A("RNA-seq","r",["rnaseq","transcriptomics"]),
+  A("single-cell RNA-seq","r",["scrna seq","single cell sequencing"]),
+  A("in situ hybridisation","r",["fish","fluorescence in situ hybridization"]),
+  A("surface plasmon resonance","r",["spr","biacore"]),
+  A("bio-layer interferometry","d",["bli","octet"]),
+  A("isothermal titration calorimetry","d",["itc"]),
+  A("X-ray crystallography","r",["crystallography"]),
+  A("cryo-EM","r",["cryo electron microscopy"]),
+  A("NMR spectroscopy","r",["nmr"]),
+  A("circular dichroism","d",["cd spectroscopy"]),
+  A("dynamic light scattering","d",["dls"]),
+  A("FRET","r",["forster resonance energy transfer","fluorescence resonance energy transfer"]),
+  A("BRET","d",["bioluminescence resonance energy transfer"]),
+  A("FRAP","d",["fluorescence recovery after photobleaching"]),
+  A("confocal microscopy","r"), A("super-resolution microscopy","d",["sted","storm","palm"]),
+  A("live-cell imaging","r",["time lapse imaging"]),
+  A("electron microscopy","r",["tem","sem"]),
+  A("patch clamp","d"), A("electrophysiology","d",["ephys"]),
+  A("microfluidics","d"), A("droplet digital PCR","d",["ddpcr"]),
+  A("phage display","r"), A("yeast display","d"), A("mammalian display","k"),
+  A("ribosome display","k"), A("mRNA display","k"),
+  A("yeast two-hybrid","d",["y2h","two hybrid screen"]),
+  A("proximity labelling","d",["bioid","apex","turboid"]),
+  A("thermal shift assay","d",["cetsa","differential scanning fluorimetry","dsf"]),
+  A("pulse-chase","d",["pulse chase labeling"]),
+  A("Edman degradation","k"), A("Bradford assay","r",["protein quantification","bca assay"]),
+  A("Gibson assembly","d"), A("Golden Gate assembly","d"),
+  A("site-directed mutagenesis","d"), A("colony PCR","d"),
+  A("Miniprep","r",["plasmid prep","maxiprep"]),
+  A("transformation","r",["bacterial transformation","heat shock"]),
+  A("electroporation","r"), A("lentiviral transduction","d",["viral transduction"]),
+  A("organoid culture","d"), A("xenograft","d",["pdx","mouse xenograft"]),
+  A("comet assay","k"), A("TUNEL assay","k"),
+  A("Seahorse assay","k",["metabolic flux analysis"]),
+  A("ATAC-seq","d"), A("Hi-C","k"), A("CUT&RUN","k",["cut and run","cut and tag"]),
+  A("ribosome profiling","k",["ribo seq"]),
+  A("SILAC","k"), A("TMT labelling","k",["tandem mass tag"]),
+  A("hydrogen-deuterium exchange","k",["hdx ms"]),
+  A("analytical ultracentrifugation","k",["auc"]),
+  A("deep mutational scanning","k",["dms"]),
+  A("Gram staining","r"), A("Giemsa staining","d"), A("H&E staining","r",["hematoxylin and eosin"])
+]},
+{cat:"science", prompt:"Name a piece of equipment you would find on a lab bench.", answers:[
+  A("centrifuge","s",["microcentrifuge","ultracentrifuge","spinner"]),
+  A("pipette","s",["micropipette","pipetman","p200"]),
+  A("vortex mixer","s",["vortexer","vortex"]),
+  A("shaker","s",["orbital shaker","shaking incubator"]),
+  A("incubator","s",["co2 incubator","cell culture incubator"]),
+  A("microscope","s"), A("fume hood","s",["chemical hood"]),
+  A("biosafety cabinet","s",["tissue culture hood","laminar flow hood","the hood"]),
+  A("freezer","s",["minus 80","negative 80 freezer","ultra low freezer"]),
+  A("fridge","s",["refrigerator","cold room"]),
+  A("water bath","s"), A("heat block","s",["dry bath","thermomixer"]),
+  A("balance","s",["scale","analytical balance"]),
+  A("pH meter","s"), A("autoclave","s"),
+  A("gel box","s",["electrophoresis tank","gel rig"]),
+  A("power supply","s"), A("gel imager","r",["gel doc","transilluminator"]),
+  A("spectrophotometer","s",["nanodrop","spec","uv vis"]),
+  A("plate reader","r",["microplate reader"]),
+  A("thermocycler","s",["pcr machine","pcr block"]),
+  A("flow cytometer","r",["facs machine","cell sorter"]),
+  A("liquid nitrogen dewar","r",["ln2 tank","nitrogen tank","cryo tank"]),
+  A("Bunsen burner","s"), A("stir plate","s",["magnetic stirrer","stir bar"]),
+  A("rotator","r",["nutator","rocker","tube roller"]),
+  A("sonicator","r",["ultrasonicator","probe sonicator"]),
+  A("French press","k"), A("lyophiliser","d",["freeze dryer"]),
+  A("speed vac","d",["vacuum concentrator"]),
+  A("HPLC","d",["liquid chromatography system"]), A("FPLC","d",["akta"]),
+  A("mass spectrometer","d"), A("NMR magnet","d",["nmr"]),
+  A("confocal microscope","r"), A("electron microscope","d"),
+  A("cryostat","d"), A("microtome","d"), A("vibratome","k"),
+  A("CO2 tank","r"), A("vacuum pump","r"), A("aspirator","r",["vacuum aspirator"]),
+  A("Milli-Q","r",["water purifier","ultrapure water system"]),
+  A("ice bucket","s"), A("ice machine","r"),
+  A("timer","s"), A("Sharpie","s",["marker"]),
+  A("tube rack","s"), A("serological pipette","r",["pipette aid","pipette controller"]),
+  A("multichannel pipette","r"), A("repeater pipette","d"),
+  A("cell counter","r",["hemocytometer","countess"]),
+  A("Petri dish","s",["plates","agar plates"]),
+  A("Eppendorf tube","s",["microfuge tube","eppendorf"]),
+  A("Falcon tube","s",["conical tube","15 ml tube","50 ml tube"]),
+  A("Erlenmeyer flask","s",["conical flask"]), A("beaker","s"),
+  A("graduated cylinder","s"), A("volumetric flask","r"),
+  A("burette","d"), A("desiccator","d"), A("oven","r",["drying oven"]),
+  A("hot plate","r"), A("chiller","d"), A("circulating water bath","d"),
+  A("gradient maker","k"), A("peristaltic pump","d"),
+  A("fraction collector","d"), A("plate washer","d"),
+  A("liquid handler","d",["robot","automated pipettor"]),
+  A("anaerobic chamber","k"), A("glovebox","k"),
+  A("scintillation counter","k"), A("Geiger counter","k"),
+  A("electroporator","d"), A("bead beater","k"),
+  A("homogeniser","d",["dounce homogenizer","tissue homogenizer"]),
+  A("roller bottle","k"), A("bioreactor","d",["fermenter"]),
+  A("laminar flow bench","d"), A("UV crosslinker","k"),
+  A("blot transfer apparatus","d",["transfer tank","semi dry transfer"]),
+  A("rotary evaporator","d",["rotavap"]),
+  A("lab notebook","s",["notebook","eln"])
+]},
+];
+/* the untouched bank, so admin additions can be layered on and taken off again */
+const BASE_ANSWERS = PROMPTS.map(p=>p.answers.slice());
+const MAX_ROUNDS=8;
+/* =====================================================================
+   PIXEL RENDERER — a lab at night, drawn one square at a time.
+   No arcs, no gradients: every shape is fillRect on an integer grid,
+   scaled up with image-rendering:pixelated.
+===================================================================== */
+const W=280,H=200,WALL=80;
+const TBL_X=140,TBL_Y=130,TBL_RX=74,TBL_RY=29;
+const SEAT_CY=126,SEAT_RX=92,SEAT_RY=43,CELL_R=11;
+const C={
+  wall:"#121a24", seam:"#18222e", floor:"#0d141c", tile:"#121b25",
+  steel:"#3b5064", steelD:"#223040", steelL:"#577590", bench:"#2b3d4d",
+  glass:"#8fb3c6", led:"#3ddc97", led2:"#ff6b6b", amber:"#ffcc4d"
+};
+function hx(h){h=h.replace("#","");return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)];}
+function shade(h,f){const[r,g,b]=hx(h);const c=v=>Math.max(0,Math.min(255,Math.round(v*f)));return `rgb(${c(r)},${c(g)},${c(b)})`;}
+function mix(h,h2,t){const a=hx(h),b=hx(h2);const c=i=>Math.round(a[i]+(b[i]-a[i])*t);return `rgb(${c(0)},${c(1)},${c(2)})`;}
+function rnd(n){const x=Math.sin(n*127.1)*43758.5453;return x-Math.floor(x);}   /* stable noise, no shimmer */
+function mkPx(ctx){return (x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w||1,h||1);};}
+function disc(px,x,y,r,c){
+  x=Math.round(x);y=Math.round(y);r=Math.round(r);
+  for(let dy=-r;dy<=r;dy++){const w=Math.floor(Math.sqrt(Math.max(0,r*r-dy*dy)));px(x-w,y+dy,w*2+1,1,c);}
+}
+function ellipse(px,x,y,rx,ry,c){
+  for(let dy=-ry;dy<=ry;dy++){
+    const k=1-(dy*dy)/(ry*ry); if(k<=0) continue;
+    const w=Math.floor(rx*Math.sqrt(k));
+    px(x-w,y+dy,w*2+1,1,c);
+  }
+}
+
+/* ---------- the room ---------- */
+function drawRoomStatic(px){
+  px(0,0,W,WALL,C.wall);
+  for(let x=0;x<W;x+=32) px(x,0,1,WALL,C.seam);
+  px(0,WALL-1,W,1,"#0a1017");
+  /* reagent shelf */
+  px(20,30,240,2,C.steel); px(20,32,240,1,C.steelD);
+  const liq=["#3ddc97","#ffcc4d","#4bd0e8","#ff8fc8","#a98bff","#ff6b6b"];
+  for(let i=0;i<15;i++){
+    const x=26+i*16, hgt=6+(i%3)*3, c=liq[(i*2)%6];
+    px(x,30-hgt,6,hgt,"#1b2634");
+    px(x+1,30-hgt+2,4,hgt-2,c);
+    px(x+2,30-hgt-2,2,2,C.steelD);
+  }
+  /* a second shelf of boxes, upper left */
+  px(20,12,96,2,C.steel);
+  for(let i=0;i<5;i++) px(24+i*18,4,14,8, i%2?"#1f2b38":"#243240");
+  /* whiteboard: last week's pathway, never rubbed out */
+  px(96,40,96,30,"#1a242f"); px(96,40,96,1,C.steelL); px(96,69,96,1,"#0a1017");
+  px(99,46,20,1,"#51708a"); px(99,50,30,1,"#51708a"); px(99,54,14,1,"#51708a");
+  px(134,47,22,1,"#3d8f72"); px(134,51,16,1,"#3d8f72");
+  for(let i=0;i<7;i++) px(160+i*3,58-Math.abs(3-i)*2,2,2,"#8a6a3a");
+  px(122,48,1,6,"#51708a"); px(120,53,5,1,"#51708a");
+  px(178,44,8,8,"#2a3a4a"); px(180,46,4,4,"#1a242f");
+  /* fume hood sash, far left */
+  px(0,36,72,34,"#16202b"); px(0,36,72,2,C.steel);
+  px(4,40,64,22,"#0f1821"); px(4,40,64,1,"#2e4254");
+  px(10,50,6,10,"#1f2b38"); px(12,46,2,4,C.glass);
+  px(24,52,10,8,"#1f2b38"); px(26,48,2,4,C.glass);
+  px(44,44,3,16,"#2a3a4a"); px(50,50,8,10,"#1f2b38");
+  px(0,62,72,2,C.steel);
+  /* floor + perspective tiles */
+  px(0,WALL,W,H-WALL,C.floor);
+  for(let i=1;i<9;i++){const y=WALL+i*i*1.7; if(y<H) px(0,y,W,1,C.tile);}
+  for(let i=-4;i<=4;i++){
+    for(let y=WALL;y<H;y+=2){
+      const k=(y-WALL)/(H-WALL);
+      px(140+i*26*(0.35+k*1.5),y,1,1,C.tile);
+    }
+  }
+}
+function drawSideBench(px,x,w,y){
+  px(x,y,w,4,C.bench); px(x,y,w,1,C.steelL); px(x,y+4,w,2,C.steelD);
+  px(x+3,y+6,3,16,C.steelD); px(x+w-6,y+6,3,16,C.steelD);
+  px(x+3,y+20,w-6,2,"#1a2430");
+}
+/* centrifuge: lid, porthole, spinning rotor, status lights */
+function drawCentrifuge(px,x,y,t){
+  px(x,y-20,36,20,C.steel);
+  px(x,y-20,36,2,C.steelL);
+  px(x+1,y-18,34,17,C.steelD);
+  disc(px,x+14,y-11,9,"#16202b");
+  disc(px,x+14,y-11,8,"#0b1118");
+  const a0=t/60;
+  for(let k=0;k<4;k++){
+    const a=a0+k*Math.PI/2;
+    for(let r=2;r<=6;r++) px(x+14+Math.cos(a)*r, y-11+Math.sin(a)*r,1,1, k%2?C.steelL:"#45627a");
+  }
+  disc(px,x+14,y-11,2,C.steelL);
+  px(x+26,y-16,8,6,"#0f1720");
+  px(x+27,y-15,2,1,(Math.floor(t/320)%2)?C.led:"#17493a");
+  px(x+31,y-15,2,1,C.led2);
+  px(x+27,y-13,6,1,"#1d2b38");
+  px(x,y,36,2,"#0a1017");
+}
+/* orbital shaker: platform traces a small circle, flasks ride along */
+function drawFlask(px,x,y,c){
+  px(x+2,y-10,2,4,C.glass);
+  px(x+1,y-6,4,1,C.glass);
+  px(x,y-5,6,1,C.glass);
+  px(x,y-4,1,4,C.glass); px(x+5,y-4,1,4,C.glass);
+  px(x,y,6,1,C.glass);
+  px(x+1,y-3,4,3,c);
+}
+function drawShaker(px,x,y,t){
+  px(x,y-10,40,10,C.steel);
+  px(x+1,y-9,38,8,C.steelD);
+  px(x+2,y-4,6,2,"#0f1720"); px(x+3,y-3,1,1,C.amber);
+  const ox=Math.round(Math.cos(t/130)*2.2), oy=Math.round(Math.sin(t/130)*1.2);
+  px(x+2+ox,y-14+oy,36,4,C.steelL);
+  px(x+2+ox,y-11+oy,36,1,C.steelD);
+  drawFlask(px,x+7+ox,y-14+oy,"#3ddc97");
+  drawFlask(px,x+19+ox,y-14+oy,"#ffcc4d");
+  drawFlask(px,x+31+ox,y-14+oy,"#4bd0e8");
+  px(x,y,40,2,"#0a1017");
+}
+/* the round bench everyone sits at */
+function drawTableStatic(px){
+  ellipse(px,TBL_X,TBL_Y+5,TBL_RX,TBL_RY,"#0a1017");
+  ellipse(px,TBL_X,TBL_Y+2,TBL_RX,TBL_RY,C.steelD);
+  ellipse(px,TBL_X,TBL_Y,TBL_RX,TBL_RY,C.bench);
+  for(let dx=-TBL_RX;dx<=TBL_RX;dx++){
+    const k=1-(dx*dx)/(TBL_RX*TBL_RX); if(k<=0) continue;
+    px(TBL_X+dx,TBL_Y-Math.floor(TBL_RY*Math.sqrt(k)),1,1,C.steelL);
+  }
+  for(let i=0;i<40;i++){                      /* brushed-steel speckle */
+    const a=rnd(i+7)*Math.PI*2, rr=Math.sqrt(rnd(i+31));
+    px(TBL_X+Math.cos(a)*TBL_RX*rr*.9, TBL_Y+Math.sin(a)*TBL_RY*rr*.9,1,1,"#324656");
+  }
+  /* tube rack + burner in the middle */
+  px(TBL_X-14,TBL_Y-6,20,7,C.steelD);
+  px(TBL_X-14,TBL_Y-6,20,1,C.steelL);
+  const tub=["#ff8fc8","#3ddc97","#4bd0e8","#ffcc4d"];
+  for(let i=0;i<4;i++){px(TBL_X-12+i*5,TBL_Y-11,3,6,"#1b2634");px(TBL_X-12+i*5,TBL_Y-9,3,4,tub[i]);}
+  px(TBL_X+12,TBL_Y-4,5,5,C.steelD);
+}
+/* the burner flicks, so it is drawn live on top of the baked bench */
+function drawFlame(px,t){
+  const fl=Math.floor(t/120)%3;
+  px(TBL_X+14,TBL_Y-7-fl,1,2+fl,"#4bd0e8");
+  px(TBL_X+14,TBL_Y-9-fl,1,1,C.amber);
+}
+
+/* ambient motes, so the air isn't dead */
+const MOTES=Array.from({length:26},(_,i)=>({
+  x:rnd(i*3)*W, y:30+rnd(i*5+1)*(H-40),
+  sp:.06+rnd(i*7+2)*.13, ph:rnd(i*11+3)*6.3, amp:4+rnd(i*13+4)*9
+}));
+function drawMotes(px,t){
+  MOTES.forEach((m,i)=>{
+    const y=m.y-((t*m.sp/16)%(H+20))+10;
+    if(y<24||y>H-2) return;
+    const x=m.x+Math.sin(t/900+m.ph)*m.amp;
+    px(x,y,1,1, i%4===0?"#2f4659":"#243544");
+  });
+}
+/* the clock is the only moving thing on the wall */
+function drawClock(px,t){
+  disc(px,250,14,7,C.steelD); disc(px,250,14,6,"#0f1821");
+  const mm=t/900;
+  for(let r=1;r<=4;r++) px(250+Math.cos(mm)*r,14+Math.sin(mm)*r,1,1,C.steelL);
+  for(let r=1;r<=3;r++) px(250+Math.cos(mm/12-1.2)*r,14+Math.sin(mm/12-1.2)*r,1,1,C.amber);
+  px(250,14,1,1,C.amber);
+}
+
+/* a cone of light over the bench — dithered, never a gradient */
+function drawLight(px){
+  for(let dy=-TBL_RY-18;dy<=TBL_RY+12;dy++){
+    const k0=1-(dy*dy)/((TBL_RY+20)*(TBL_RY+20)); if(k0<=0) continue;
+    const w=Math.floor((TBL_RX+24)*Math.sqrt(k0));
+    for(let dx=-w;dx<=w;dx++){
+      const d=Math.sqrt((dx*dx)/((TBL_RX+24)*(TBL_RX+24))+(dy*dy)/((TBL_RY+20)*(TBL_RY+20)));
+      if(d>1) continue;
+      const xx=TBL_X+dx, yy=TBL_Y+dy, near=1-d;
+      if(near>bay(xx,yy)*1.15) px(xx,yy,1,1, near>.66?"#1c2c3a":near>.4?"#16222e":"#121c26");
+    }
+  }
+}
+
+/* ordered 4x4 dither — no diagonal banding the way a hash pattern gives */
+const BAYER=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+const bay=(x,y)=>BAYER[((y&3)<<2)|(x&3)]/16;
+function drawVignette(px){
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+    const dx=(x-W/2)/(W/2), dy=(y-H/2)/(H/2);
+    const d=Math.sqrt(dx*dx*.86+dy*dy);
+    if(d<1.04) continue;
+    const k=Math.min(1,(d-1.04)/.5);
+    if(k>bay(x,y)) px(x,y,1,1,"#070c11");
+  }
+}
+
+/* ---------- particles: what a cell spills when it goes ---------- */
+const P_CYTO=0,P_PROT=1,P_DNA=2;
+const CYTO_COLS=["#ffcc4d","#ff8fc8","#4bd0e8","#ff6b6b"];
+let parts=[];
+function spawnLysis(x,y,color){
+  for(let i=0;i<56;i++){
+    const a=Math.random()*Math.PI*2, sp=.5+Math.random()*2.6, roll=Math.random();
+    parts.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-.6,
+      type: roll<.5?P_CYTO:roll<.8?P_PROT:P_DNA,
+      col: roll<.5?CYTO_COLS[(Math.random()*4)|0]:shade(color,1.15),
+      life:70+Math.random()*70,age:0,ph:Math.random()*6});
+  }
+}
+function spawnSecretion(x,y,color,n){
+  for(let i=0;i<n;i++){
+    const a=-Math.PI/2+(Math.random()-.5)*1.6, sp=.3+Math.random()*.9;
+    parts.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,
+      type:Math.random()<.65?P_PROT:P_CYTO,
+      col:Math.random()<.5?shade(color,1.3):CYTO_COLS[(Math.random()*4)|0],
+      life:40+Math.random()*30,age:0,ph:Math.random()*6});
+  }
+}
+function stepParts(px){
+  for(let i=parts.length-1;i>=0;i--){
+    const p=parts[i];
+    p.age++;p.x+=p.vx;p.y+=p.vy;p.vy+=.018;p.vx*=.985;p.vy*=.985;
+    if(p.age>p.life){parts.splice(i,1);continue;}
+    if(p.age/p.life>.6 && (p.age>>1)%2===0) continue;      /* flicker out, pixel-era style */
+    if(p.type===P_CYTO) px(p.x,p.y,2,2,p.col);
+    else if(p.type===P_PROT){px(p.x,p.y,1,1,p.col);px(p.x+1,p.y+1,1,1,p.col);px(p.x+2,p.y,1,1,p.col);}
+    else{
+      const ph=p.ph+p.age*.22;
+      for(let k=0;k<6;k++){
+        const o=Math.round(Math.sin(ph+k*.8)*1.4);
+        px(p.x+2+o,p.y+k,1,1,p.col);
+        px(p.x+2-o,p.y+k,1,1,"#9fe8ff");
+        if(k%2===0&&Math.abs(o)<1) px(p.x+2,p.y+k,1,1,"#6fb7cc");
+      }
+    }
+  }
+}
+
+/* ---------- cells ----------
+   Six morphologies, not six colours: the table should read at a glance
+   even in greyscale. Every shape is built from discs and single pixels. */
+function cellBody(px,x,y,rr,color){
+  disc(px,x,y,rr,shade(color,.42));
+  disc(px,x,y,rr-1,color);
+  disc(px,x-1,y-1,rr-4,shade(color,1.22));
+}
+function cellNucleus(px,x,y,rr,color,lobed){
+  const nr=Math.max(2,Math.round(rr*.34));
+  disc(px,x+1,y+2,nr,shade(color,.46));
+  if(lobed){disc(px,x-2,y+1,Math.max(2,nr-1),shade(color,.46));px(x-2,y+1,1,1,shade(color,.26));}
+  px(x+1,y+2,1,1,shade(color,.28));
+}
+const SHAPES={
+  /* plain epithelial cell */
+  round(px,x,y,rr,c,t){
+    cellBody(px,x,y,rr,c); cellNucleus(px,x,y,rr,c,false);
+    px(x-rr+4,y+2,2,2,shade(c,1.45)); px(x+3,y-rr+5,1,1,shade(c,1.45));
+  },
+  /* filopodia everywhere, two nucleoli */
+  spiky(px,x,y,rr,c,t){
+    for(let k=0;k<10;k++){
+      const a=k/10*Math.PI*2+Math.sin(t/900+k)*.07;
+      const len=2+(k%3)+Math.sin(t/330+k*1.3)*.7;
+      for(let s=0;s<len;s++) px(x+Math.cos(a)*(rr-1+s),y+Math.sin(a)*(rr-1+s),1,1,s<1?c:shade(c,.72));
+    }
+    cellBody(px,x,y,rr-1,c); cellNucleus(px,x,y,rr,c,true);
+    px(x-rr+5,y-2,1,1,shade(c,.3)); px(x+4,y+4,1,1,shade(c,.3));
+  },
+  /* a beating fringe: the wave travels round the rim */
+  ciliated(px,x,y,rr,c,t){
+    for(let k=0;k<24;k++){
+      const a=k/24*Math.PI*2, w=Math.sin(a*3-t/300);
+      if(w<-.4) continue;
+      const len=w>.3?2:1, bend=w*.22;
+      for(let s=1;s<=len;s++) px(x+Math.cos(a+bend)*(rr+s-1),y+Math.sin(a+bend)*(rr+s-1),1,1,shade(c,1.3));
+    }
+    cellBody(px,x,y,rr-1,c); cellNucleus(px,x,y,rr,c,false);
+    px(x-rr+5,y+3,2,2,shade(c,1.45));
+  },
+  /* rod with a flagellum that whips */
+  rod(px,x,y,rr,c,t){
+    const L=Math.round(rr*.62), R=Math.max(3,Math.round(rr*.7));
+    for(let s=1;s<=8;s++) px(x-L-R-s,y+Math.sin(t/150+s*.75)*2.2,1,1,shade(c,.85));
+    disc(px,x-L,y,R,shade(c,.42)); disc(px,x+L,y,R,shade(c,.42));
+    px(x-L,y-R,L*2+1,R*2+1,shade(c,.42));
+    disc(px,x-L,y,R-1,c); disc(px,x+L,y,R-1,c);
+    px(x-L,y-R+1,L*2+1,(R-1)*2+1,c);
+    px(x-L+1,y-R+2,L*2-2,2,shade(c,1.22));
+    disc(px,x+1,y+1,Math.max(2,R-4),shade(c,.5));
+    px(x-L+1,y+1,1,1,shade(c,1.45));
+  },
+  /* mother cell with a bud that swells and shrinks */
+  budding(px,x,y,rr,c,t){
+    const bs=Math.max(2,rr*(.34+Math.sin(t/1600)*.1)), ba=-.75;
+    const bx=x+Math.cos(ba)*(rr-1), by=y+Math.sin(ba)*(rr-1);
+    cellBody(px,bx,by,bs,c);
+    cellBody(px,x,y,rr-1,c);
+    cellNucleus(px,x,y,rr,c,false);
+    px(bx+1,by,1,1,shade(c,.46));
+    px(x-rr+5,y+3,2,2,shade(c,1.45));
+  },
+  /* amoeboid: three pseudopods creeping round the rim */
+  lobed(px,x,y,rr,c,t){
+    for(let k=0;k<3;k++){
+      const a=k/3*Math.PI*2+t/2600;
+      cellBody(px,x+Math.cos(a)*rr*.74,y+Math.sin(a)*rr*.74,Math.max(2,rr*.46),c);
+    }
+    cellBody(px,x,y,rr-1,c);
+    cellNucleus(px,x,y,rr,c,true);
+    px(x+3,y-rr+6,1,1,shade(c,1.45));
+  }
+};
+function drawCell(px,x,y,r,color,t,opts){
+  opts=opts||{};
+  const wob=opts.still?0:Math.sin(t/430+(opts.phase||0))*.7;
+  const rr=Math.max(3,r+wob);
+  if(opts.ghost){
+    for(let a=0;a<28;a++){
+      if(rnd(a+(opts.phase||0)*9)<.45) continue;
+      const ang=a/28*Math.PI*2;
+      px(x+Math.cos(ang)*rr,y+Math.sin(ang)*rr,1,1,"#3b4e5e");
+    }
+    for(let d=0;d<5;d++) px(x-r+rnd(d*3+1)*r*2,y-r*.6+rnd(d*7+2)*r*1.4,1,1,"#2d3e4c");
+    return;
+  }
+  (SHAPES[opts.shape]||SHAPES.round)(px,x,y,rr,color,t);
+}
+/* the one doing the rounds: a cancer cell, ruffled and oversized of nucleus */
+function drawCancerCell(px,x,y,r,t){
+  const C1="#ff3d81", C2="#8c1f4a", C3="#ffa8cc";
+  const rr=r+Math.sin(t/520)*.5;
+  for(let k=0;k<7;k++){
+    const a=k/7*Math.PI*2+t/2200;
+    disc(px,x+Math.cos(a)*rr*.6,y+Math.sin(a)*rr*.6,Math.max(2,rr*.5),C2);
+  }
+  for(let k=0;k<7;k++){
+    const a=k/7*Math.PI*2+t/2200;
+    disc(px,x+Math.cos(a)*rr*.6,y+Math.sin(a)*rr*.6,Math.max(1,rr*.5-1),C1);
+  }
+  disc(px,x,y,Math.max(2,rr*.84),C1);
+  for(let k=0;k<8;k++){
+    const a=k/8*Math.PI*2+Math.sin(t/700)*.1;
+    const len=1+(k%2)+Math.sin(t/280+k)*.5;
+    for(let s=0;s<len;s++) px(x+Math.cos(a)*(rr+s),y+Math.sin(a)*(rr+s),1,1,s<1?C1:C2);
+  }
+  disc(px,x-1,y-1,Math.max(1,rr*.3),C3);
+  disc(px,x+1,y+1,Math.max(2,rr*.44),"#5d0f30");
+  px(x,y,1,1,"#2d0618"); px(x+3,y+2,1,1,"#2d0618");
+}
+
+/* Baked layers. The room, the pool of light, the bench and the corner
+   falloff never change, and the falloff alone is 56,000 pixels: drawing
+   them per frame cost more than everything else combined. Bake once,
+   blit three times. */
+let BAKE=null;
+function bakeLayers(){
+  const mk=()=>{const c=document.createElement("canvas");c.width=W;c.height=H;return c;};
+  const room=mk(), light=mk(), table=mk(), vign=mk();
+  drawRoomStatic(mkPx(room.getContext("2d")));
+  drawLight(mkPx(light.getContext("2d")));
+  drawTableStatic(mkPx(table.getContext("2d")));
+  drawVignette(mkPx(vign.getContext("2d")));
+  BAKE={room,light,table,vign};
+  return BAKE;
+}
+const baked=()=>BAKE||bakeLayers();
+
+/* ---------- the live scene ---------- */
+const FX={cv:null,px:null,raf:0,wrap:null,lysing:{},flash:{},orbit:{a:Math.PI/2,v:0},shake:0};
+function seatAngle(i,n){return Math.PI/2+i*(Math.PI*2/n);}
+function seatPos(i,n){const a=seatAngle(i,n);return {x:TBL_X+Math.cos(a)*SEAT_RX,y:SEAT_CY+Math.sin(a)*SEAT_RY,a};}
+function seatIndex(id){return Math.max(0,S.order.indexOf(id));}
+
+function buildDish(){
+  const wrap=document.createElement("div");
+  wrap.className="dishwrap";
+  const cv=document.createElement("canvas");
+  cv.width=W;cv.height=H;cv.setAttribute("role","img");
+  cv.setAttribute("aria-label","A dark lab: one cell per player seated around a round bench, with a centrifuge and an orbital shaker running on the side benches.");
+  wrap.appendChild(cv);
+  FX.cv=cv;FX.px=mkPx(cv.getContext("2d"));FX.wrap=wrap;
+  const n=S.players.length;
+  S.players.forEach(p=>{
+    const i=seatIndex(p.id), s=seatPos(i,n), back=s.y<SEAT_CY-6;
+    const tag=document.createElement("div");
+    tag.className="tag";tag.id="tag-"+p.id;
+    tag.style.left=(s.x/W*100)+"%";
+    tag.style.top=((back? s.y-CELL_R-17 : s.y+CELL_R+4)/H*100)+"%";
+    tag.innerHTML=`<div class="nm"></div><div class="sc"></div>`;
+    wrap.appendChild(tag);
+  });
+  cancelAnimationFrame(FX.raf);
+  FX.raf=requestAnimationFrame(frame);
+  return wrap;
+}
+function ensureDish(){return FX.wrap||buildDish();}
+
+function frame(t){
+  if(!FX.cv||!FX.cv.isConnected){FX.raf=requestAnimationFrame(frame);return;}
+  const px=FX.px, n=S.players.length;
+  const g=FX.cv.getContext("2d");
+  const B=baked();
+  g.clearRect(0,0,W,H);
+  g.drawImage(B.room,0,0);
+  g.drawImage(B.light,0,0);
+  drawClock(px,t);
+  drawSideBench(px,0,54,96);   drawCentrifuge(px,8,96,t);
+  drawSideBench(px,226,54,96); drawShaker(px,232,96,t);
+  drawMotes(px,t);
+  g.drawImage(B.table,0,0);
+  drawFlame(px,t);
+
+  const cur=currentPlayer();
+  if(cur){
+    const target=seatAngle(seatIndex(cur.id),n);
+    /* shortest signed path, so seat 5 -> seat 0 is one step back, not a lap */
+    let d=((target-FX.orbit.a+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;
+    if(Math.abs(d)<.006){FX.orbit.a=target;FX.orbit.v*=.5;}
+    else{
+      const step=Math.max(-.042,Math.min(.042,d*.05));   /* capped: never a blur */
+      FX.orbit.v+=(step-FX.orbit.v)*.16;
+      FX.orbit.a+=FX.orbit.v;
+    }
+  }
+  const moving=Math.abs(FX.orbit.v)>.004;
+  const oa=FX.orbit.a;
+  const ox=TBL_X+Math.cos(oa)*(SEAT_RX-34);
+  const oy=SEAT_CY+Math.sin(oa)*(SEAT_RY-16)+(moving?0:Math.sin(t/620)*1.1);
+  if(moving) for(let k=1;k<=4;k++){            /* a short wake, only while travelling */
+    const ta=oa-Math.sign(FX.orbit.v)*k*.07;
+    px(TBL_X+Math.cos(ta)*(SEAT_RX-34),SEAT_CY+Math.sin(ta)*(SEAT_RY-16),1,1,k<2?"#ff8fc0":"#7c2f58");
+  }
+  drawCancerCell(px,ox,oy,7,t);
+
+  S.players.forEach(p=>{
+    const i=seatIndex(p.id), s=seatPos(i,n), ly=FX.lysing[p.id];
+    const bob=Math.sin(t/640+i*1.9)*1.2;
+    const isTurn=cur&&cur.id===p.id;
+    if(ly){
+      const k=Math.min(1,(t-ly)/720);
+      if(k>=1) delete FX.lysing[p.id];
+      else{
+        const r=CELL_R*(1-k*.85);
+        drawCell(px,s.x,s.y+bob,r,mix(p.color,"#ffffff",Math.max(0,.6-k)),t,{still:true,shape:p.shape});
+        for(let q=0;q<14;q++){
+          if(rnd(q+i*5)>k) continue;
+          const a=q/14*Math.PI*2;
+          px(s.x+Math.cos(a)*r,s.y+bob+Math.sin(a)*r,1,1,C.floor);
+        }
+      }
+    }else if(p.lives<=0){
+      drawCell(px,s.x,s.y+bob*.4,CELL_R,p.color,t,{ghost:true,phase:i});
+    }else{
+      if(isTurn){
+        const spin=t/420;
+        for(let q=0;q<28;q++){
+          const a=q/28*Math.PI*2;
+          const bright=(Math.sin(a*2-spin*3)+1)/2;       /* a glow that travels round */
+          if(bright<.35) continue;
+          const rr=CELL_R+4+Math.sin(t/300)*.6;
+          px(s.x+Math.cos(a)*rr,s.y+Math.sin(a)*rr,1,1, bright>.78?"#ffe9a6":C.amber);
+        }
+      }
+      const fl=FX.flash[p.id];
+      const lift=Math.sin(t/640+i*1.9)*1.2;
+      drawCell(px,s.x,s.y+lift,CELL_R,(fl&&t-fl<300)?mix(p.color,"#ffffff",.45*(1-(t-fl)/300)):p.color,t,{phase:i*1.7,shape:p.shape});
+    }
+    const maxL=S.cfg?S.cfg.lives:3, pipW=maxL*4-1;
+    for(let L=0;L<maxL;L++)
+      px(s.x-pipW/2+L*4,s.y+CELL_R+2,3,3, L<p.lives?(p.lives===1?C.led2:C.led):"#243240");
+  });
+
+  stepParts(px);
+  FX.cv.getContext("2d").drawImage(baked().vign,0,0);
+  FX.raf=requestAnimationFrame(frame);
+}
+function syncTags(){
+  if(!FX.wrap) return;
+  const cur=currentPlayer();
+  S.players.forEach(p=>{
+    const tag=document.getElementById("tag-"+p.id); if(!tag) return;
+    tag.className="tag"+(p.lives<=0?" dead":"")+(cur&&cur.id===p.id&&p.lives>0?" turn":"");
+    tag.querySelector(".nm").textContent=p.isYou?p.name+" (you)":p.name;
+    tag.querySelector(".sc").textContent=p.lives>0?p.score:"lysed";
+  });
+}
+function floatText(pid,text,color){
+  if(!FX.wrap) return;
+  const s=seatPos(seatIndex(pid),S.players.length);
+  const d=document.createElement("div");
+  d.className="float";d.textContent=text;d.style.color=color;
+  d.style.left=(s.x/W*100)+"%";d.style.top=(s.y/H*100)+"%";
+  FX.wrap.appendChild(d);
+  setTimeout(()=>d.remove(),1400);
+}
+function fxLyse(p){
+  const s=seatPos(seatIndex(p.id),S.players.length);
+  FX.lysing[p.id]=performance.now();
+  spawnLysis(s.x,s.y,p.color);
+  floatText(p.id,"LYSED","#ff6b6b");
+  if(FX.wrap&&!matchMedia("(prefers-reduced-motion: reduce)").matches){
+    FX.wrap.classList.remove("shake"); void FX.wrap.offsetWidth; FX.wrap.classList.add("shake");
+  }
+}
+/* a short-lived bubble over the cell that just spoke — heard once, then gone */
+function speak(pid,text,kind){
+  if(!FX.wrap) return;
+  const s=seatPos(seatIndex(pid),S.players.length);
+  const d=document.createElement("div");
+  d.className="say "+(kind||"");
+  d.textContent=text.length>26?text.slice(0,25)+"…":text;
+  d.style.left=(s.x/W*100)+"%";
+  d.style.top=((s.y-CELL_R-13)/H*100)+"%";
+  FX.wrap.appendChild(d);
+  setTimeout(()=>d.remove(),2200);
+}
+function fxScore(p,tier){
+  const s=seatPos(seatIndex(p.id),S.players.length);
+  FX.flash[p.id]=performance.now();
+  spawnSecretion(s.x,s.y,p.color,{s:5,r:9,d:16,k:28}[tier]||6);
+  floatText(p.id,"+"+TIER[tier].pts,TIER[tier].color);
+}
+function portrait(canvas,color,size,shape){
+  const g=canvas.getContext("2d");
+  g.clearRect(0,0,canvas.width,canvas.height);
+  drawCell(mkPx(g),canvas.width/2,canvas.height/2,size,color,900,{still:true,shape:shape});
+}
+
+/* ---------- bots ---------- */
+const BOTS=[
+  {id:"b1",name:"Pufferton",color:"#3ddc97",shape:"ciliated",blurb:"ciliated · reads every preprint",
+   depth:{zhou:.92,dfci:.55,boston:.35,science:.72}, nerve:.86},
+  {id:"b2",name:"Spike",color:"#ff6b6b",shape:"spiky",blurb:"filopodia · confident, often wrong",
+   depth:{zhou:.3,dfci:.3,boston:.45,science:.4}, nerve:.6},
+  {id:"b3",name:"Bubbles",color:"#a98bff",shape:"budding",blurb:"budding · owns the Boston round",
+   depth:{zhou:.25,dfci:.5,boston:.95,science:.3}, nerve:.8},
+  {id:"b4",name:"Fugu",color:"#ffcc4d",shape:"lobed",blurb:"amoeboid · thirty years in clinic",
+   depth:{zhou:.45,dfci:.9,boston:.55,science:.5}, nerve:.84},
+  {id:"b5",name:"Tetra",color:"#4bd0e8",shape:"rod",blurb:"flagellated · first-year rotation",
+   depth:{zhou:.3,dfci:.2,boston:.3,science:.55}, nerve:.66}
+];
+
+/* ================= answer matching: forgiving, krillion-style =================
+   Goal: a typed answer counts if a reasonable human would call it the same
+   thing. Handles typos, abbreviations, acronyms, partial names, British vs
+   American spelling, plurals and phonetic slips — while refusing to confuse
+   two answers that differ only by a number (CD19 vs CD20, p53 vs p63).      */
+
+const STOPW = new Set(["the","a","an","of","and","in","at","on","for","to","with",
+  "dr","prof","professor","mr","mrs","ms","sir","by","from","is","its"]);
+
+/* Words that can be bolted onto a name without making it a different thing:
+   "p53" and "p53 protein" are one answer. Anything NOT in here is treated as
+   distinguishing, which is what keeps Nature Medicine out of Nature. These are
+   stored already folded and stemmed, the same shape toks() produces.
+   Keep this list mean. A word wrongly called inert costs a player a life for
+   an answer nobody had said ("Nature Methods" swallowed by "Nature"); a word
+   wrongly left off it only sends a wordy answer to the referee.            */
+const FILLER = new Set(["protein","gene","cell","hospital","institute","center",
+  "university","school","college","laboratory","park","stadium","building",
+  "machine","instrument","strain","disease","syndrome"]);
+
+/* token-level folds: abbreviations people actually type */
+/* phrase-level folds, applied before tokenising, where a word is ambiguous on
+   its own ("mass spec" is not "massachusetts spec") */
+const PHRASES = [
+  [/\bmass (general|gen|eye|ave|avenue|art|pike)\b/g, "massachusetts $1"],
+  [/\bmass\b(?= (general|gen|hospital))/g, "massachusetts"],
+  [/\bbwh\b/g,"brigham and womens hospital"],
+  [/\bbch\b/g,"boston childrens hospital"],
+  [/\bdfci\b/g,"dana farber cancer institute"],
+  [/\bhms\b/g,"harvard medical school"],
+  [/\bbidmc\b/g,"beth israel deaconess medical center"]
+];
+
+const TOKMAP = {
+  massachusets:"massachusetts", massachussetts:"massachusetts",
+  gen:"general", genl:"general", hosp:"hospital", hospt:"hospital",
+  univ:"university", uni:"university", u:"university", coll:"college",
+  inst:"institute", instit:"institute", institution:"institute",
+  lab:"laboratory", labs:"laboratory", dept:"department",
+  ctr:"center", centre:"center", cntr:"center", cent:"center",
+  natl:"national", nat:"nature", natr:"nature",
+  bio:"biology", biol:"biology", biolog:"biology",
+  chem:"chemistry", chemical:"chemistry", med:"medicine", medical:"medicine",
+  sci:"science", scien:"science", res:"research", rev:"review",
+  jrnl:"journal", jnl:"journal", j:"journal",
+  comm:"communications", commun:"communications", comms:"communications",
+  biotech:"biotechnology", biotechnol:"biotechnology",
+  st:"saint", mt:"mount", ft:"fort", pk:"park", sq:"square", ave:"avenue",
+  rd:"road", blvd:"boulevard", bldg:"building",
+  amer:"american", intl:"international", assoc:"association",
+  proc:"proceedings", acad:"academy", soc:"society",
+  onc:"oncology", immunol:"immunology", neuro:"neuroscience",
+  mol:"molecular", phys:"physics", eng:"engineering",
+  prot:"protein", recept:"receptor", ab:"antibody", abs:"antibody",
+  nb:"nanobody", mab:"antibody", mabs:"antibody"
+};
+
+function norm(s){
+  let t = String(s||"").toLowerCase()
+    .normalize("NFD").replace(/[̀-ͯ]/g,"")
+    .replace(/&/g," and ")
+    .replace(/[^a-z0-9 ]+/g," ")
+    .replace(/\s+/g," ").trim();
+  for(const [re,to] of PHRASES) t = t.replace(re,to);
+  return t.replace(/\s+/g," ").trim();
+}
+const IRREG = {mice:"mouse", men:"man", women:"woman", children:"child", teeth:"tooth",
+  feet:"foot", geese:"goose", people:"person", bacteria:"bacterium", nuclei:"nucleus",
+  fungi:"fungus", algae:"alga", larvae:"larva", mitochondria:"mitochondrion",
+  analyses:"analysis", hypotheses:"hypothesis", indices:"index", matrices:"matrix",
+  vertices:"vertex", phenomena:"phenomenon", criteria:"criterion", loci:"locus"};
+function stem(w){
+  if(IRREG[w]) return IRREG[w];
+  if(w.length>4 && /ies$/.test(w))                    return w.slice(0,-3)+"y";
+  if(w.length>4 && /(ses|xes|zes|ches|shes)$/.test(w))return w.slice(0,-2);
+  if(w.length>3 && /s$/.test(w) && !/(ss|us|is)$/.test(w)) return w.slice(0,-1);
+  return w;
+}
+function fold(w){
+  w = w.replace(/^(\d+)(st|nd|rd|th)$/,"$1");
+  if(TOKMAP[w]) w = TOKMAP[w];
+  w = w.replace(/ae/g,"e").replace(/oe/g,"e")        /* haemo -> hemo, oestr -> estr */
+       .replace(/our(s?)$/,"or$1")                   /* tumour -> tumor            */
+       .replace(/ise$/,"ize").replace(/isation$/,"ization")
+       .replace(/ll/g,"l");                          /* modelling -> modeling      */
+  return stem(w);
+}
+function toks(s){ return norm(s).split(" ").filter(w=>w&&!STOPW.has(w)).map(fold).filter(Boolean); }
+function skey(s){ return toks(s).join(" "); }
+function squash(s){ return skey(s).replace(/ /g,""); }
+function nums(s){ return (norm(s).match(/\d+/g)||[]).join("."); }
+function inits(s){ return toks(s).map(w=>w[0]).join(""); }
+
+/* phonetic sketch — catches "fenwey", "crisper", "flourescent" style slips */
+function phon(s){
+  let w = squash(s); if(!w) return "";
+  w = w.replace(/ph/g,"f").replace(/ck/g,"k").replace(/qu/g,"kw")
+       .replace(/[cq]/g,"k").replace(/x/g,"ks").replace(/z/g,"s")
+       .replace(/gh/g,"g").replace(/wr/g,"r").replace(/kn/g,"n")
+       .replace(/y/g,"i").replace(/ei|ie/g,"i").replace(/ou/g,"u");
+  const f = w[0];
+  w = f + w.slice(1).replace(/[aeiou]/g,"").replace(/h/g,"");
+  return w.replace(/(.)\1+/g,"$1");
+}
+
+/* Damerau-Levenshtein with a ceiling, so long strings bail early */
+function dl(a,b,max){
+  if(a===b) return 0;
+  const m=a.length,n=b.length;
+  if(!m||!n) return Math.max(m,n);
+  if(Math.abs(m-n)>max) return max+1;
+  let p2=null, prev=Array.from({length:n+1},(_,j)=>j), cur;
+  for(let i=1;i<=m;i++){
+    cur=[i]; let row=i;
+    for(let j=1;j<=n;j++){
+      let v=Math.min(prev[j]+1, cur[j-1]+1, prev[j-1]+(a[i-1]===b[j-1]?0:1));
+      if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1]) v=Math.min(v,p2[j-2]+1);
+      cur[j]=v; if(v<row) row=v;
+    }
+    if(row>max) return max+1;
+    p2=prev; prev=cur;
+  }
+  return prev[n];
+}
+const tlim = n => n<=3?0 : n<=5?1 : n<=8?2 : n<=13?3 : n<=20?4 : 5;
+
+/* score one candidate string against the query. null = no match,
+   otherwise a cost where 0 is a perfect hit and bigger is looser. */
+function scoreForm(q,f){
+  const qk=skey(q), fk=skey(f);
+  if(!qk||!fk) return null;
+  if(qk===fk) return 0;
+  const qs=squash(q), fs=squash(f);
+  /* numbers are load-bearing: CD19 is never CD20, p53 never p63. But a name
+     given without its number ("crispr" for CRISPR-Cas9) is still the thing,
+     so long as the bare form is substantial enough to be unambiguous.     */
+  const qn=nums(q), fn=nums(f);
+  if(qn && fn && qn!==fn) return null;
+  if(qn!==fn && Math.min(qs.length,fs.length)<5) return null;
+  if(qs===fs) return .2;                          /* spacing / hyphens only */
+
+  const qt=toks(q), ft=toks(f);
+
+  /* acronyms both ways: "mgh" <-> massachusetts general hospital */
+  if(qt.length===1 && ft.length>1 && qs===inits(f)) return .3;
+  if(ft.length===1 && qt.length>1 && fs===inits(q)) return .3;
+
+  /* one name sits inside the other: "fenway" -> "fenway park".
+     A prefix only counts when BOTH sides are real words, so a lone initial
+     can never swallow an unrelated term ("crispr" is not "C. elegans").   */
+  const akin = (w,v) => w===v || (w.length>=4 && v.length>=4 &&
+                                  (v.startsWith(w)||w.startsWith(v)));
+  const qShort = qt.length<=ft.length;
+  const short = qShort?qt:ft, long = qShort?ft:qt;
+  if(short.length && short.length<long.length &&
+     short.some(w=>w.length>=4) &&
+     short.every(w=>long.some(v=>akin(w,v)))){
+    /* Which way round this sits matters. Typing LESS than the sheet says is
+       just abbreviating, and "fenway" is Fenway Park. Typing MORE is usually a
+       different and more specific thing — Nature Medicine is not Nature, and
+       tandem mass spectrometry is not mass spectrometry — so the extra words
+       have to be words that add nothing. If they do add something, say so
+       outright rather than falling through to the looser tests below, which
+       would otherwise match it on the shared prefix anyway.                 */
+    if(!qShort){
+      const extra = qt.filter(w=>!ft.some(v=>akin(w,v)));
+      if(!extra.every(w=>FILLER.has(w))) return null;
+    }
+    return .5 + (long.length-short.length)*.05;
+  }
+
+  /* same number of words: allow a typo inside each word, and let a lone
+     initial stand for a word it begins — "s cerevisiae", "d melanogaster" */
+  if(qt.length===ft.length && qt.length>0){
+    let tot=0, ok=true;
+    for(let i=0;i<qt.length;i++){
+      const a=qt[i], b=ft[i];
+      if(a===b) continue;
+      if((a.length===1&&b.startsWith(a))||(b.length===1&&a.startsWith(b))){ tot+=3; continue; }
+      const lim=tlim(Math.max(a.length,b.length));
+      const d=dl(a,b,lim);
+      if(d>lim){ ok=false; break; }
+      tot+=d;
+    }
+    if(ok) return .9+tot*.1;
+  }
+
+  /* Whole-string typo tolerance, for slips that cross word boundaries:
+     "massspec", "danafarber". Not for two phrases of the same shape — the
+     word-by-word test above already read those properly, and on a long string
+     its budget is wide enough to swallow a whole short word, which is how
+     "red fluorescent protein" used to come back as the green one.          */
+  if(!(qt.length===ft.length && qt.length>=2)){
+    const lim=tlim(Math.max(qs.length,fs.length));
+    const d=dl(qs,fs,lim);
+    if(d<=lim) return 1.5+d*.1;
+  }
+
+  /* sounds the same */
+  if(qs.length>3 && phon(q)===phon(f)) return 2.2;
+
+  /* One string simply sits inside the other. Typing less than the answer is
+     fine; typing a good deal more is a different thing again, so only a few
+     extra characters are forgiven in that direction.                       */
+  if(qs.length>=5 && fs.length>=5 &&
+     (fs.includes(qs) || (qs.includes(fs) && qs.length-fs.length<=3))) return 2.5;
+
+  return null;
+}
+
+/* returns null, or {ans, exact:bool, via:<the string it matched>} */
+function matchAnswer(input,answers){
+  if(!input||!answers) return null;
+  let best=null, bs=99, second=99;
+  for(const ans of answers){
+    const forms=[ans.a].concat(ans.alt||[]);
+    let local=99, via=null;
+    for(const f of forms){
+      const s=scoreForm(input,f);
+      if(s!==null && s<local){ local=s; via=f; }
+    }
+    if(local<99){
+      if(local<bs){ second=bs; bs=local; best={ans,via}; }
+      else if(local<second) second=local;
+    }
+  }
+  if(!best) return null;
+  /* two different answers equally plausible and neither exact: refuse to guess */
+  if(bs>0 && second-bs<.15) return null;
+  return {ans:best.ans, exact:bs<=.2, via:best.via};
+}
+
+/* ---------- state ---------- */
+const DEFAULTS={secs:25,lives:3,rounds:8,busts:2,ref:1};
+const S={
+  screen:"lobby",players:[],order:[],turnPtr:0,roundIdx:0,
+  prompt:null,found:[],busts:0,custom:[],db:null,canEdit:false,
+  extras:{},ref:{},lastReject:null,resumeId:null,
+  mode:"solo",seats:[],gs:null,myName:"",netErr:"",netReady:false,
+  joinErr:"",joining:false,turnEnds:0,
+  timerId:null,t0:0,feedback:null,waiting:false,
+  startSeat:0,usedPrompts:[],prevScreen:null,shellFor:0,
+  cfg:{...DEFAULTS}, stage:document.getElementById("stage")
+};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+
+/* Off claude.ai there is no shared store and no account to ask about, so
+   settings live in this browser and the admin screen is unlocked by a word
+   in the address. Change ADMIN_WORD before you put this on the web.      */
+const ADMIN_WORD="krill";
+const LS={
+  get(k,d){ try{const v=localStorage.getItem("puffer:"+k); return v?JSON.parse(v):d;}catch(e){ return d; } },
+  set(k,v){ try{ localStorage.setItem("puffer:"+k,JSON.stringify(v)); }catch(e){} }
+};
+function urlAdmin(){
+  try{ return new URLSearchParams(location.search).get("admin")===ADMIN_WORD; }catch(e){ return false; }
+}
+const pool=()=>PROMPTS.concat(S.custom);
+/* someone whose phone dropped out is skipped, but keeps the score they made */
+const alive=()=>S.players.filter(p=>p.lives>0&&!p.gone);
+const remaining=()=>S.prompt.answers.filter(x=>!S.found.some(f=>f.a===x.a));
+function currentPlayer(){ if(S.turnPtr<0||!S.order.length) return null;
+  return S.players.find(p=>p.id===S.order[S.turnPtr%S.order.length]); }
+
+/* ---------- screens ---------- */
+function render(){
+  if(S.mode==="host") netPush();
+  document.getElementById("backBtn").classList.toggle("hidden",S.screen!=="admin");
+  document.getElementById("adminBtn").classList.toggle("hidden",S.screen==="admin");
+  const el=S.stage;
+  if(S.screen==="host")  return hostLobbyView(el);
+  if(S.screen==="joining") return joinView(el);
+  if(S.screen==="guest") return guestView(el);
+  if(S.screen==="round"){
+    /* the round's shell is built once; everything after that is patched in
+       place, so the canvas keeps animating and the input keeps focus */
+    if(S.shellFor!==S.roundIdx){buildRoundShell(el);S.shellFor=S.roundIdx;}
+    return patchRound();
+  }
+  S.shellFor=0;
+  if(S.screen==="lobby") return lobby(el);
+  if(S.screen==="between") return betweenView(el);
+  if(S.screen==="final") return finalView(el);
+  if(S.screen==="admin") return adminView(el);
+}
+
+/* a quiet looping diorama for the lobby */
+function lobbyScene(cv){
+  const g=cv.getContext("2d"), px=mkPx(g);
+  const demo=[{c:"#ff8fc8",s:"round"},{c:"#3ddc97",s:"ciliated"},{c:"#ff6b6b",s:"spiky"},
+              {c:"#a98bff",s:"budding"},{c:"#ffcc4d",s:"lobed"},{c:"#4bd0e8",s:"rod"}];
+  let a=Math.PI/2, puff=0;
+  (function loop(t){
+    if(!document.body.contains(cv)) return;
+    const B=baked();
+    g.clearRect(0,0,W,H);
+    g.drawImage(B.room,0,0); g.drawImage(B.light,0,0);
+    drawClock(px,t);
+    drawSideBench(px,0,54,96);   drawCentrifuge(px,8,96,t);
+    drawSideBench(px,226,54,96); drawShaker(px,232,96,t);
+    drawMotes(px,t);
+    g.drawImage(B.table,0,0); drawFlame(px,t);
+    a+=0.004;
+    const ox=TBL_X+Math.cos(a)*(SEAT_RX-34), oy=SEAT_CY+Math.sin(a)*(SEAT_RY-16);
+    for(let k=1;k<=4;k++){const ta=a-k*.07;
+      px(TBL_X+Math.cos(ta)*(SEAT_RX-34),SEAT_CY+Math.sin(ta)*(SEAT_RY-16),1,1,k<2?"#ff8fc0":"#7c2f58");}
+    drawCancerCell(px,ox,oy,7,t);
+    demo.forEach((d,i)=>{
+      const s=seatPos(i,6), bob=Math.sin(t/640+i*1.9)*1.2;
+      drawCell(px,s.x,s.y+bob,CELL_R,d.c,t,{phase:i*1.7,shape:d.s});
+      for(let L=0;L<3;L++) px(s.x-5+L*4,s.y+CELL_R+2,3,3,C.led);
+    });
+    if(t-puff>2600){puff=t;const s=seatPos((Math.random()*6)|0,6);spawnSecretion(s.x,s.y,"#9fe8ff",7);}
+    stepParts(px); g.drawImage(B.vign,0,0);
+    requestAnimationFrame(loop);
+  })(0);
+}
+
+function lobby(el){
+  const counts={};Object.keys(CATS).forEach(k=>counts[k]=pool().filter(p=>p.cat===k).length);
+  const totalAns=pool().reduce((n,p)=>n+p.answers.length,0);
+  const c=S.cfg;
+  el.innerHTML=`
+  <div class="card scene" style="padding:0;overflow:hidden">
+    <canvas id="lobbyCv" width="${W}" height="${H}" style="width:100%;display:block;image-rendering:pixelated"></canvas>
+  </div>
+  <div class="card">
+    <div class="eyebrow">Round-table depth trivia</div>
+    <h1>How deep can you go before you lyse?</h1>
+    <p>Six cultures, one round bench, the centrifuge still running. A prompt lands on the bench and the turn marker starts its lap — when it stops at you, type one answer nobody has said yet. Nothing is written down, so you have to remember what went past.</p>
+    <div class="answerbar">
+      <input type="text" id="nameIn" maxlength="16" placeholder="NAME YOUR CELL">
+      <button class="btn go" id="startBtn">Plate it</button>
+    </div>
+    <div class="modebar">
+      <button class="btn ghost" id="hostBtn">Host a table</button>
+      <button class="btn ghost" id="joinBtn">Join a table</button>
+      <span class="note px">Everyone on their own phone, one table.</span>
+    </div>
+    <div class="tiers" style="margin-top:20px">
+      ${Object.values(TIER).map(t=>`<div class="tier t${t.key}">
+        <div class="tn">${t.label}</div><div class="tv">${t.pts}</div><div class="tp">${t.blurb}</div></div>`).join("")}
+    </div>
+  </div>
+  <div class="card">
+    <div class="eyebrow" style="margin-bottom:12px">Culture conditions</div>
+    <div class="rules">
+      <div class="rule"><b>${c.lives===1?"One passage":c.lives+" passages"}</b><span>Guess as often as you like — a wrong answer or a repeat costs nothing but time. Only running out the clock ruptures the membrane. ${c.lives===1?"One rupture and you are gone.":"Lose all "+c.lives+" and the cell is gone."}</span></div>
+      <div class="rule"><b>Nothing is written down</b><span>Answers are called out and then forgotten. Repeat one and it costs you — so keep count yourself.</span></div>
+      <div class="rule"><b>${c.secs} seconds a turn</b><span>The cancer cell moves round to whoever is up. ${c.busts} ${c.busts===1?"rupture":"ruptures"} closes a round; ${c.rounds} rounds, or until one cell is left.</span></div>
+      <div class="rule"><b>Spelling is forgiving</b><span>Aliases and near-misses count. "pdl1", "PD-L1" and "PD L1" are the same answer.</span></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="eyebrow" style="margin-bottom:12px">In the incubator tonight</div>
+    <div class="crew">${BOTS.map(b=>`<div class="crewcard">
+      <canvas width="26" height="26" data-col="${b.color}" data-shape="${b.shape}"></canvas>
+      <div><div class="nm">${esc(b.name)}</div><div class="bl">${esc(b.blurb)}</div></div></div>`).join("")}</div>
+    <p class="note" style="margin-top:14px">${pool().length} prompts · ${totalAns} accepted answers · ${Object.entries(CATS).map(([k,c2])=>`${counts[k]} ${c2.label}`).join(" · ")}${S.custom.length?` · ${S.custom.length} added by an admin`:""}</p>
+  </div>`;
+  lobbyScene(document.getElementById("lobbyCv"));
+  el.querySelectorAll(".crewcard canvas").forEach(cv=>portrait(cv,cv.dataset.col,10,cv.dataset.shape));
+  const n=document.getElementById("nameIn");
+  document.getElementById("startBtn").onclick=()=>{S.mode="solo";startGame(n.value.trim()||"You");};
+  n.addEventListener("keydown",e=>{if(e.key==="Enter")document.getElementById("startBtn").click();});
+  document.getElementById("hostBtn").onclick=()=>netHost(n.value.trim()||"Host");
+  document.getElementById("joinBtn").onclick=()=>{S.screen="joining";S.joinErr="";render();};
+}
+
+/* humans: [{id,name}] who joined over the network; bots fill the empty chairs */
+function startGame(name,humans){
+  const SEATS=6;
+  const skins=[{c:"#ff8fc8",s:"round"},{c:"#ffa94d",s:"spiky"},{c:"#6ee7b7",s:"ciliated"},
+               {c:"#c4b5fd",s:"lobed"},{c:"#7dd3fc",s:"rod"},{c:"#fda4af",s:"budding"}];
+  const people=[{id:"you",name:(name||"You").slice(0,16),color:skins[0].c,shape:skins[0].s,isYou:true}]
+    .concat((humans||[]).slice(0,SEATS-1).map((h,i)=>({
+      id:h.id,name:String(h.name||"Guest").slice(0,16),
+      color:skins[(i+1)%skins.length].c,shape:skins[(i+1)%skins.length].s,remote:true})));
+  const fill=Math.max(0,SEATS-people.length);
+  S.players=people.concat(shuffle(BOTS.slice()).slice(0,fill).map(b=>({...b})))
+    .map(p=>({...p,score:0,lives:S.cfg.lives}));
+  S.order=S.players.map(p=>p.id);
+  FX.wrap=null;FX.lysing={};FX.flash={};parts=[];FX.orbit={a:Math.PI/2,v:0};
+  S.usedPrompts=[];S.roundIdx=0;S.startSeat=0;S.shellFor=0;
+  nextRound();
+}
+function nextRound(){
+  const avail=pool().filter(p=>!S.usedPrompts.includes(p.prompt));
+  if(!avail.length||alive().length<=1||S.roundIdx>=S.cfg.rounds){S.screen="final";render();return;}
+  S.prompt=shuffle(avail.slice())[0];
+  S.usedPrompts.push(S.prompt.prompt);
+  S.found=[];S.busts=0;S.roundIdx++;S.feedback=null;
+  S.startSeat=(S.startSeat+1)%S.order.length;
+  S.turnPtr=S.startSeat-1;
+  S.screen="round";render();
+  setTimeout(nextTurn,700);
+}
+
+function tiersHTML(){
+  const rem=remaining();
+  return Object.values(TIER).map(t=>{
+    const left=rem.filter(a=>a.tier===t.key).length;
+    const all=S.prompt.answers.filter(a=>a.tier===t.key).length;
+    return `<div class="tier t${t.key}"><div class="tn">${t.label}</div>
+      <div class="tv">${left}<span style="font-size:10px;color:var(--muted)">/${all}</span></div>
+      <div class="tp">${t.pts} each</div></div>`;
+  }).join("");
+}
+function buildRoundShell(el){
+  el.innerHTML=`
+  <div class="card scene"><div id="dishSlot"></div></div>
+  <div class="card">
+    <div class="promptrow">
+      <span class="pill ${CATS[S.prompt.cat].cls}">${CATS[S.prompt.cat].label}</span>
+      <span class="note px" id="hdr"></span>
+    </div>
+    <div class="prompt">${esc(S.prompt.prompt)}</div>
+    <div class="bar" id="bar">${Array.from({length:20},()=>`<i></i>`).join("")}</div>
+    <div class="turnmsg" id="turnmsg"></div>
+    <div class="answerbar">
+      <input type="text" id="ansIn" autocomplete="off" autocapitalize="off" spellcheck="false" disabled>
+      <button class="btn go" id="ansBtn" disabled>Submit</button>
+    </div>
+    <div id="fbk"></div>
+    <div class="tiers" id="tierRow">${tiersHTML()}</div>
+  </div>`;
+  document.getElementById("dishSlot").appendChild(ensureDish());
+  const inp=document.getElementById("ansIn");
+  inp.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();submitAnswer(inp.value);}});
+  document.getElementById("ansBtn").onclick=()=>submitAnswer(inp.value);
+}
+function patchRound(){
+  const cur=currentPlayer(), yours=cur&&cur.isYou&&!S.waiting;
+  const hdr=document.getElementById("hdr"); if(!hdr) return;
+  hdr.textContent=`ROUND ${S.roundIdx}/${S.cfg.rounds} · ${S.found.length} CAUGHT · ${S.busts}/${S.cfg.busts} LYSED`;
+  const tm=document.getElementById("turnmsg");
+  tm.textContent=cur?(cur.isYou?"> YOUR TURN":cur.name.toUpperCase()+" IS THINKING…"):"";
+  tm.style.color=yours?"var(--amber)":"";
+  const inp=document.getElementById("ansIn"), btn=document.getElementById("ansBtn");
+  if(yours!==!inp.disabled){
+    inp.disabled=!yours; btn.disabled=!yours;
+    inp.placeholder=yours?"TYPE AN ANSWER":"WAIT YOUR TURN";
+    if(yours){inp.value="";inp.focus();}
+  }
+  const fb=document.getElementById("fbk");
+  const want=S.feedback?`<div class="feedback ${S.feedback.kind}">${S.feedback.html}</div>`:"";
+  if(fb.dataset.k!==(S.feedback?S.feedback.key:"")){
+    fb.innerHTML=want; fb.dataset.k=S.feedback?S.feedback.key:"";
+    const ov=document.getElementById("ovBtn"); if(ov) ov.onclick=acceptReject;
+  }
+  document.getElementById("tierRow").innerHTML=tiersHTML();
+  syncTags();
+}
+
+/* ---------- turns ---------- */
+function nextTurn(){
+  clearInterval(S.timerId);
+  if(S.busts>=S.cfg.busts||!remaining().length||alive().length<=1) return endRound();
+  let guard=0;
+  do{S.turnPtr=(S.turnPtr+1)%S.order.length;guard++;}
+  while((currentPlayer().lives<=0||currentPlayer().gone)&&guard<20);
+  const p=currentPlayer();
+  S.waiting=false;
+  S.refTurn=0;                 /* the referee budget is per turn */
+  render();
+  startClock();
+  /* a person at the other end of a phone gets the clock, not a bot's answer */
+  if(!p.isYou&&!p.remote){
+    const think=1700+Math.random()*3300;
+    setTimeout(()=>{if(currentPlayer()&&currentPlayer().id===p.id&&!S.waiting) botTurn(p);},think);
+  }
+}
+/* msLeft resumes a turn that was interrupted by a miss, so the bar carries on
+   from where it was rather than starting the turn over */
+function startClock(msLeft){
+  const p=currentPlayer(), secs=p&&(p.isYou||p.remote)?S.cfg.secs:9;
+  const full=secs*1000;
+  const left=(typeof msLeft==="number"&&msLeft>0)?Math.min(msLeft,full):full;
+  S.t0=Date.now()-(full-left);
+  S.turnEnds=Date.now()+left;
+  const bar=document.getElementById("bar");
+  S.timerId=setInterval(()=>{
+    const left=Math.max(0,secs-(Date.now()-S.t0)/1000), frac=left/secs;
+    if(bar){
+      const lit=frac*20;
+      [...bar.children].forEach((b,i)=>{
+        const on=i<lit;
+        const cls=on?(frac<.25?"on crit":frac<.5?"on warn":"on"):"";
+        if(b.className!==cls) b.className=cls;
+        /* the leading block dims as it drains, so the bar moves continuously */
+        b.style.opacity = (on&&i===Math.floor(lit)) ? (0.35+(lit-i)*0.65).toFixed(2) : "";
+      });
+    }
+    if(left<=0){clearInterval(S.timerId); if(!S.waiting) resolveTurn(p,null,"timeout");}
+  },80);
+}
+function submitAnswer(text){
+  const p=currentPlayer();
+  if(!p||!p.isYou||S.waiting) return;
+  submitFor(p,text);
+}
+/* an answer arriving from a phone, checked against whose turn it actually is */
+function submitRemote(pid,text){
+  const p=currentPlayer();
+  if(!p||p.id!==pid||!p.remote||S.waiting) return;
+  submitFor(p,text);
+}
+function submitFor(p,text){
+  const t=(text||"").trim(); if(!t) return;
+  /* what is left on the clock, kept so a miss can hand the turn straight back
+     with the same time on it instead of ending it */
+  S.msLeft=Math.max(0,(S.turnEnds||0)-Date.now());
+  clearInterval(S.timerId);
+  const m=matchAnswer(t,S.prompt.answers);
+  if(m){
+    if(S.found.some(f=>f.a===m.ans.a)) return resolveTurn(p,t,"repeat",m.ans);
+    return resolveTurn(p,t,"ok",m.ans,m.exact?null:t);
+  }
+  /* Off the sheet. No list of answers is ever complete, so rather than call it
+     wrong, hand it to the referee — the same trick krillion uses. */
+  if(!REF||REF_OFF||!S.cfg.ref) return resolveTurn(p,t,"wrong");
+  /* Missing costs nothing now, and the referee stops the clock while it
+     thinks, so without a ceiling one player could keep it talking all turn. */
+  if((S.refTurn||0)>=3) return resolveTurn(p,t,"wrong",null,null,false,"not on the sheet");
+  S.refTurn=(S.refTurn||0)+1;
+  askReferee(p,t);
+}
+
+/* ---------- the referee: Claude rules on answers the sheet never had ---------- */
+let REF=null, REF_OFF=false;
+async function initReferee(){
+  try{ REF=await claude.use("sample"); }catch(e){ REF=null; }
+}
+
+/* Naming a whole category is not naming a member of it. These only ever get
+   looked at for answers the sheet does NOT have, so a word that is a real
+   answer somewhere (the bank does contain "kinases") is matched long before
+   it reaches here and is never judged by this list.                        */
+const VAGUE = new Set(["protein","gene","cell","enzyme","kinase","receptor","antibody",
+  "drug","molecule","compound","journal","paper","publication","lab","laboratory",
+  "person","people","scientist","researcher","student","professor","doctor","thing",
+  "something","anything","stuff","place","hospital","building","award","prize","grant",
+  "technique","method","tool","machine","disease","cancer","tumor","science","research",
+  "biology","chemistry","medicine","university","college","school","company","idea"]);
+
+/* Things worth refusing without spending a model call, and without the delay */
+function refereeRefusal(t){
+  const w = toks(t);
+  if(!w.length) return "nothing there";
+  if(w.join("").length < 3) return "too short to be an answer";
+  /* the prompt handed back as its own answer. Compared loosely, since people
+     retype it in their own tense — "publish" for the prompt's "published". */
+  const asked = toks(S.prompt.prompt);
+  const fromPrompt = x => asked.some(v => v===x ||
+    (x.length>=4 && v.length>=4 && (v.startsWith(x)||x.startsWith(v))));
+  if(w.every(fromPrompt)) return "that is the question, not an answer";
+  /* the category rather than a member of it */
+  if(w.length<=2 && w.every(x=>VAGUE.has(x))) return "name a specific one";
+  return null;
+}
+
+/* The referee hands back a canonical name, and that name is what the room
+   sees at the end of the round. If it has drifted off what the player
+   actually typed, it is the model free-associating, not reading.          */
+function nameFitsTyped(name,t){
+  if(matchAnswer(name,[{a:t,tier:"d",alt:[]}])) return true;
+  const inName = new Set(toks(name));
+  return toks(t).some(w=>inName.has(w));
+}
+
+async function askReferee(p,t){
+  const no = refereeRefusal(t);
+  if(no) return resolveTurn(p,t,"wrong",null,null,false,no);
+
+  S.waiting=true; clearInterval(S.timerId);
+  S.feedback={key:++fbKey,kind:"checking",
+    html:`<strong>${esc(t)}</strong> is not on the sheet. The referee is looking it up…`};
+  render();
+  let v=null;
+  try{
+    v=await REF.json([
+      "You are the referee in a trivia party game played by cancer-biology researchers.",
+      "A player typed something that is not on our answer sheet. Rule on it.",
+      "",
+      "PROMPT: "+S.prompt.prompt,
+      "THE PLAYER TYPED: "+t,
+      "",
+      "ALREADY ON THE SHEET (anything that means one of these is not a new answer): "
+        +S.prompt.answers.map(a=>a.a).join("; "),
+      "",
+      "Accept ONLY if all of these hold:",
+      "1. It names one specific, real, verifiable thing — not a category, not a description.",
+      "2. That thing genuinely satisfies the prompt as written, including every qualifier in it.",
+      "3. You are confident it exists and you have not invented or mis-remembered the name.",
+      "4. It is not the same thing as something already on the sheet under another name.",
+      "",
+      "Reject: categories ('a kinase'), descriptions of the prompt itself, near-misses,",
+      "things merely in the same field, names you are unsure are real, and plausible-sounding",
+      "inventions. When in doubt, reject — a wrong name here is read out to the room as fact.",
+      "",
+      "Examples. Prompt 'Name a journal the lab has published in.'",
+      " 'Nature Methods'  -> ok, a real distinct journal.",
+      " 'a cell biology journal' -> reject, a category.",
+      " 'Journal of Cellular Oncoproteomics' -> reject, not a real journal.",
+      "",
+      'Reply with JSON only: {"ok":true|false,"name":"<canonical name>","sure":<0 to 1>,"why":"<under 9 words>"}',
+      '"sure" is your confidence that it is both real and correct. Below 0.75 means reject.'
+    ].join("\n"), {modelTier:"default"});
+  }catch(e){
+    if(e&&(e.code==="rate_limited"||e.code==="not_granted")) REF_OFF=true;
+    v=null;
+  }
+  S.waiting=false;
+  const sure = v&&typeof v.sure==="number" ? v.sure : 1;
+  if(v&&v.ok===true&&typeof v.name==="string"&&v.name.trim()&&sure>=.75){
+    const name=v.name.trim().slice(0,52);
+    /* guard: the referee may hand back something the sheet already had */
+    const dup=matchAnswer(name,S.prompt.answers);
+    if(dup) return resolveTurn(p,t,S.found.some(f=>f.a===dup.ans.a)?"repeat":"ok",dup.ans,t);
+    /* guard: and it may hand back something nobody typed */
+    if(!nameFitsTyped(name,t))
+      return resolveTurn(p,t,"wrong",null,null,false,"the referee could not pin that down");
+    const entry={a:name,tier:"d",alt:t.toLowerCase()===name.toLowerCase()?[]:[t],ref:true};
+    addRefAnswer(S.prompt.prompt,entry);
+    return resolveTurn(p,t,"ok",entry,name.toLowerCase()===t.toLowerCase()?null:t,true);
+  }
+  const why = v&&v.why ? String(v.why).slice(0,70)
+            : (v&&sure<.75 ? "the referee was not sure enough" : "");
+  resolveTurn(p,t,"wrong",null,null,false,why);
+}
+/* referee finds live for the rest of the session; an admin's go into the bank */
+/* A referee ruling counts for the rest of the night, but it does NOT quietly
+   join the curated bank. The sheet is read out to the room as fact, and these
+   were judged in a second by a model with no way to check itself. They sit in
+   the admin screen instead, where a human can keep the good ones.          */
+function addRefAnswer(promptText,entry){
+  const list=(S.ref[promptText]||[]).slice();
+  if(!list.some(x=>x.a.toLowerCase()===entry.a.toLowerCase())) list.push(entry);
+  S.ref[promptText]=list;
+  applyExtras();
+}
+/* the admin keeping one: now it is a curated answer and it persists */
+function keepRefAnswer(promptText,name){
+  const list=S.ref[promptText]||[];
+  const e=list.find(x=>x.a===name);
+  if(!e||!S.canEdit) return;
+  addAnswerTo(promptText,{a:e.a,tier:e.tier,alt:(e.alt||[]).slice()});
+  S.ref[promptText]=list.filter(x=>x.a!==name);
+  applyExtras(); render();
+}
+function dropRefAnswer(promptText,name){
+  S.ref[promptText]=(S.ref[promptText]||[]).filter(x=>x.a!==name);
+  applyExtras(); render();
+}
+function botTurn(bot){
+  S.msLeft=Math.max(0,(S.turnEnds||0)-Date.now());
+  clearInterval(S.timerId);
+  const rem=remaining(), d=bot.depth[S.prompt.cat]??.4;
+  const wFor=t=>({s:1,r:.25+d*1.5,d:.05+Math.max(0,d-.3)*1.6,k:.01+Math.max(0,d-.6)*1.2})[t];
+  const easy=rem.filter(a=>a.tier==="s"||a.tier==="r").length;
+  let bust=(1-bot.nerve)*.55;
+  if(easy===0) bust+=.3-d*.22;
+  if(rem.length<=3) bust+=.18;
+  bust=Math.max(.04,Math.min(.72,bust));
+  if(Math.random()<bust||!rem.length){
+    /* sometimes a bot forgets and repeats one, same as a person would */
+    if(S.found.length>2&&Math.random()<.3){
+      const old=S.found[(Math.random()*S.found.length)|0];
+      return resolveTurn(bot,old.a,"repeat");
+    }
+    const junk=["uh… proteasome?","the Blue Line","Nature Reviews","lysozyme","1972","ribosomes","pass"];
+    return resolveTurn(bot,junk[(Math.random()*junk.length)|0],"wrong");
+  }
+  const ws=rem.map(a=>wFor(a.tier));
+  let r=Math.random()*ws.reduce((x,y)=>x+y,0), idx=0;
+  for(let i=0;i<rem.length;i++){r-=ws[i]; if(r<=0){idx=i;break;}}
+  resolveTurn(bot,rem[idx].a,"ok",rem[idx]);
+}
+let fbKey=0;
+function resolveTurn(p,text,kind,hit,corrected,byRef,why){
+  if(S.waiting&&!byRef&&kind!=="wrong") return;
+  S.waiting=true; clearInterval(S.timerId);
+  S.lastReject=null;
+  if(kind==="ok"){
+    const t=TIER[hit.tier];
+    p.score+=t.pts;
+    S.found.push({a:hit.a,tier:hit.tier,by:p.isYou?"you":p.name});
+    const fix = corrected ? ` <span class="fixed">read as “${esc(corrected)}”</span>` : "";
+    const ref = byRef ? ` <span class="fixed">· off the sheet, allowed by the referee</span>` : "";
+    S.feedback={key:++fbKey,kind:"good",
+      html:`<strong>${esc(p.name)}: ${esc(hit.a)}</strong>${fix} — <span style="color:${t.color};font-weight:700">${t.label}</span>, ${t.pts} points.${ref}${hit.tier==="k"?" The whole room goes quiet.":""}`};
+    speak(p.id,hit.a,"t"+hit.tier);
+    fxScore(p,hit.tier);
+  }else if(kind!=="timeout"){
+    /* A wrong guess is not a wound. The clock is the only thing that costs a
+       passage, so the turn comes straight back with the time that was left on
+       it and they can try something else. */
+    let overrule="";
+    if(kind==="wrong" && S.canEdit && text && text.trim().length>1){
+      S.lastReject={pid:p.id,text:text.trim(),prompt:S.prompt.prompt,key:fbKey+1};
+      overrule=`<div class="overrule"><span>That should have counted?</span>
+        <select id="ovTier" aria-label="Tier">${Object.values(TIER).map(t=>`<option value="${t.key}"${t.key==="r"?" selected":""}>${t.label} · ${t.pts}</option>`).join("")}</select>
+        <button class="btn ghost small" id="ovBtn">Accept it</button></div>`;
+    }
+    const why2 = kind==="repeat" ? "that one already went"
+                                 : (why?esc(why):"not on the list");
+    S.feedback={key:++fbKey,kind:"bad",
+      html:`<strong>${esc(p.name)}: ${esc(text)}</strong> — ${why2}. Try another, the clock is still going.${overrule}`};
+    speak(p.id,text,"bad");
+    S.waiting=false;
+    /* the clock goes back on before the render, so the phones are told the new
+       end time in the same push rather than counting down to a stale one */
+    startClock(S.msLeft);
+    render();
+    if(p.isYou){
+      const inp=document.getElementById("ansIn");
+      if(inp&&!inp.disabled){ inp.value=""; inp.focus(); }
+    }
+    /* a bot gathers itself and has another go, if the clock allows */
+    if(!p.isYou&&!p.remote){
+      const think=900+Math.random()*1400;
+      setTimeout(()=>{
+        if(S.screen==="round"&&!S.waiting&&currentPlayer()&&currentPlayer().id===p.id) botTurn(p);
+      },think);
+    }
+    return;
+  }else{
+    p.lives--; S.busts++;
+    S.feedback={key:++fbKey,kind:"bad",
+      html:`<strong>${esc(p.name)}</strong> ran out of clock. Membrane ruptures — ${p.lives<=0?"that was the last passage.":`${p.lives} ${p.lives===1?"passage":"passages"} left.`}`};
+    speak(p.id,"…","bad");
+    fxLyse(p);
+  }
+  render();
+  S.resumeAt=Date.now()+(kind==="ok"?1600:2600);
+  S.resumeId=setTimeout(()=>{S.waiting=false;nextTurn();}, kind==="ok"?1600:2600);
+}
+
+/* An admin accepting a rejected word: the player gets the points, and the word
+   joins the bank for good so it never gets rejected again. There is no life to
+   give back — a miss costs none. */
+function acceptReject(){
+  const r=S.lastReject; if(!r) return;
+  S.lastReject=null; clearTimeout(S.resumeId);
+  const sel=document.getElementById("ovTier");
+  const tier=sel&&TIER[sel.value]?sel.value:"r";
+  const p=S.players.find(x=>x.id===r.pid);
+  const t=TIER[tier];
+  addAnswerTo(r.prompt,{a:r.text,tier,alt:[]});
+  if(p){
+    p.score+=t.pts;
+    S.found.push({a:r.text,tier,by:p.isYou?"you":p.name});
+  }
+  S.feedback={key:++fbKey,kind:"good",
+    html:`<strong>${esc(r.text)}</strong> counts after all — <span style="color:${t.color};font-weight:700">${t.label}</span>, ${t.pts} points${p?` to ${esc(p.name)}`:""}, and it is on the list from now on.`};
+  render();
+  S.waiting=true;
+  S.resumeId=setTimeout(()=>{S.waiting=false;nextTurn();},1500);
+}
+
+/* merge admin-added answers onto a built-in prompt, in memory and in the db */
+function addAnswerTo(promptText,entry){
+  const list=(S.extras[promptText]||[]).slice();
+  if(!list.some(x=>x.a.toLowerCase()===entry.a.toLowerCase())) list.push(entry);
+  S.extras[promptText]=list;
+  applyExtras();
+  if(S.db) S.db.doc("extras/"+extraId(promptText)).set({
+    prompt:promptText, answers:list, updatedAt:new Date().toISOString()
+  }).catch(()=>{});
+  else LS.set("extras",S.extras);
+}
+const extraId=s=>("p"+Array.from(s).reduce((h,c)=>((h*31+c.charCodeAt(0))|0),7)).replace("-","n");
+function applyExtras(){
+  PROMPTS.forEach((p,i)=>{
+    const base=BASE_ANSWERS[i];
+    const add=(S.extras[p.prompt]||[]).concat(S.ref[p.prompt]||[]);
+    const out=base.slice();
+    add.forEach(e=>{ if(!out.some(b=>b.a.toLowerCase()===e.a.toLowerCase())) out.push(e); });
+    p.answers=out;
+  });
+}
+function endRound(){clearInterval(S.timerId);S.screen="between";render();}
+
+function betweenView(el){
+  const missed=remaining();
+  const st=S.players.slice().sort((a,b)=>b.score-a.score);
+  const over=alive().length<=1||S.roundIdx>=S.cfg.rounds||pool().filter(p=>!S.usedPrompts.includes(p.prompt)).length===0;
+  el.innerHTML=`
+  <div class="card">
+    <div class="eyebrow">Round ${S.roundIdx} closed</div>
+    <h2>${esc(S.prompt.prompt)}</h2>
+    <p class="note" style="margin-bottom:14px">${S.found.length} caught · ${missed.length} never named</p>
+    <div class="catch">
+      ${S.found.map((f,i)=>`<span class="ans ${f.tier}" style="animation-delay:${i*45}ms">${esc(f.a)}<span class="who">${esc(f.by)}</span></span>`).join("")}
+      ${missed.map((m,i)=>`<span class="ans ${m.tier} miss" style="animation-delay:${(S.found.length+i)*45}ms">${esc(m.a)}<span class="who">${TIER[m.tier].pts}</span></span>`).join("")}
+    </div>
+  </div>
+  <div class="card">
+    <div class="eyebrow" style="margin-bottom:10px">The dish</div>
+    <table><thead><tr><th>#</th><th>Cell</th><th>Viability</th><th class="sc" style="text-align:right">Score</th></tr></thead><tbody>
+    ${st.map((p,i)=>`<tr class="${p.isYou?"me":""}"><td>${i+1}</td>
+      <td>${esc(p.name)}${p.isYou?" (you)":""}</td>
+      <td>${p.lives>0?"■".repeat(p.lives):"<span class='muted'>lysed</span>"}</td>
+      <td class="sc">${p.score}</td></tr>`).join("")}
+    </tbody></table>
+    <div style="margin-top:18px"><button class="btn go" id="nextBtn">${over?"Final count":"Next prompt"}</button></div>
+  </div>`;
+  document.getElementById("nextBtn").onclick=()=>{if(over){S.screen="final";render();}else nextRound();};
+}
+function finalView(el){
+  const st=S.players.slice().sort((a,b)=>(b.lives>0?1:0)-(a.lives>0?1:0)||b.score-a.score);
+  const you=st.find(p=>p.isYou), place=st.indexOf(you)+1, win=st[0];
+  el.innerHTML=`
+  <div class="card" style="text-align:center">
+    <div class="eyebrow">Last cell in the dish</div>
+    <h1>${win.isYou?"YOU SURVIVED THE PLATE":esc(win.name.toUpperCase())+" TAKES IT"}</h1>
+    <canvas id="winCv" width="90" height="90" style="width:120px;image-rendering:pixelated;margin:4px auto 14px;display:block"></canvas>
+    <p class="note" style="margin:0 0 18px">You finished ${place}${["st","nd","rd"][place-1]||"th"} with ${you.score} points and ${you.lives>0?you.lives+" "+(you.lives===1?"passage":"passages")+" left":"a ruptured membrane"}.</p>
+    <table style="text-align:left"><thead><tr><th>#</th><th>Cell</th><th>Viability</th><th class="sc" style="text-align:right">Score</th></tr></thead><tbody>
+      ${st.map((p,i)=>`<tr class="${p.isYou?"me":""}"><td>${i+1}</td><td>${esc(p.name)}${p.isYou?" (you)":""}</td>
+        <td>${p.lives>0?"■".repeat(p.lives):"—"}</td><td class="sc">${p.score}</td></tr>`).join("")}
+    </tbody></table>
+    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:20px">
+      <button class="btn go" id="againBtn">Plate another</button>
+      <button class="btn ghost" id="lobbyBtn">Lobby</button>
+    </div>
+  </div>`;
+  const wc=document.getElementById("winCv");
+  (function p2(t){if(!document.body.contains(wc))return;
+    const g=wc.getContext("2d");g.clearRect(0,0,90,90);drawCell(mkPx(g),45,45,22,win.color,t,{shape:win.shape});
+    requestAnimationFrame(p2);})(0);
+  document.getElementById("againBtn").onclick=()=>startGame(you.name);
+  document.getElementById("lobbyBtn").onclick=()=>{S.screen="lobby";render();};
+}
+
+/* ---------- admin ---------- */
+function adminView(el){
+  const can=S.canEdit, c=S.cfg;
+  el.innerHTML=`
+  <div class="card">
+    <div class="eyebrow">Admin</div>
+    <h2>Table settings</h2>
+    <p class="note">${can?"These apply to every game played on this link, including other people's.":"Read-only — only the artifact's owner and editors can change these."}</p>
+    <div class="setgrid" style="margin-top:16px">
+      ${[["secs","Seconds a turn",5,120],["lives","Lives each",1,6],
+         ["rounds","Rounds",1,20],["busts","Ruptures per round",1,6]]
+        .map(([k,label,min,max])=>`<div class="setcell">
+          <label for="set-${k}">${label}</label>
+          <input type="number" id="set-${k}" value="${c[k]}" min="${min}" max="${max}" ${can?"":"disabled"}>
+        </div>`).join("")}
+    </div>
+    <label class="refrow" for="set-ref">
+      <input type="checkbox" id="set-ref" ${c.ref?"checked":""} ${can?"":"disabled"}>
+      <span><strong>Let the referee rule on answers that are not on the sheet.</strong>
+      No list is ever complete. With this on, a typed answer the sheet does not have is sent to Claude,
+      and a real one is allowed at Deep cut and counts for the rest of the night. It does not join the
+      bank on its own — you keep the ones you want, lower down this page.</span>
+    </label>
+    ${can?`<div style="margin-top:16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <button class="btn go" id="saveSet">Save settings</button>
+      <button class="btn ghost" id="resetSet">Reset to defaults</button>
+      <span class="note px" id="setMsg"></span></div>`:""}
+  </div>
+  ${can?`<div class="card">
+    <div class="eyebrow" style="margin-bottom:14px">Add a prompt</div>
+    <div class="stack" style="gap:12px">
+      <div class="grid2">
+        <div class="field"><label for="pcat">Category</label><select id="pcat">${Object.entries(CATS).map(([k,c2])=>`<option value="${k}">${c2.label}</option>`).join("")}</select></div>
+        <div class="field"><label for="ptext">Prompt</label><input type="text" id="ptext" placeholder="Name a reagent the lab orders by the crate."></div>
+      </div>
+      <div class="field"><label for="plist">Answers — one per line: <code>answer | tier | alias, alias</code></label>
+        <textarea id="plist" rows="9" spellcheck="false" placeholder="EGFR | s
+PD-L1 | s | pdl1
+CD20 | r
+CAR | d | chimeric antigen receptor
+Dronpa | k"></textarea></div>
+      <p class="note">Tiers: <code>s</code> schooler 100 · <code>r</code> rare 250 · <code>d</code> deep cut 600 · <code>k</code> krillion 1200.</p>
+      <div><button class="btn go" id="saveP">Add</button> <span class="note px" id="saveMsg"></span></div>
+    </div>
+  </div>`:""}
+  ${can?`<div class="card">
+    <div class="eyebrow" style="margin-bottom:14px">Add answers to a prompt that already exists</div>
+    <p class="note">Someone said something right that the list did not have? Put it in here and it counts from now on. You can also do it mid-game: a wrong answer gets an <strong>Accept it</strong> button.</p>
+    <div class="stack" style="gap:12px;margin-top:14px">
+      <div class="field"><label for="exSel">Prompt</label>
+        <select id="exSel">${PROMPTS.map((p,i)=>`<option value="${i}">${esc(CATS[p.cat].label)} — ${esc(p.prompt)} (${p.answers.length})</option>`).join("")}</select></div>
+      <div class="field"><label for="exList">New answers — one per line: <code>answer | tier | alias, alias</code></label>
+        <textarea id="exList" rows="6" spellcheck="false" placeholder="Kendall Square | r
+the Longwood shuttle | d | the m2, m2 shuttle"></textarea></div>
+      <div><button class="btn go" id="saveEx">Add to this prompt</button> <span class="note px" id="exMsg"></span></div>
+    </div>
+  </div>`:""}
+  ${(function(){
+    const rows=Object.entries(S.ref).filter(([,l])=>l&&l.length);
+    const n=rows.reduce((s,[,l])=>s+l.length,0);
+    return `<div class="card">
+    <div class="eyebrow" style="margin-bottom:10px">Let through by the referee tonight (${n})</div>
+    <p class="note">These counted when they were typed, but they are not in the bank — the referee
+    judged them in a second and cannot check itself. ${can?"Keep the ones that are right and they become real answers; the rest disappear when this page closes.":"Only the owner can keep these."}</p>
+    ${n?rows.map(([pr,list])=>`<div class="qrow"><div class="t"><strong>${esc(pr)}</strong>
+      ${list.map(e=>`<div class="refkeep">
+        <span class="ans d" style="animation:none">${esc(e.a)}</span>
+        ${e.alt&&e.alt.length?`<span class="muted">typed as “${esc(e.alt[0])}”</span>`:""}
+        ${can?`<button class="btn ghost small" data-keep="${esc(e.a)}" data-pr="${esc(pr)}">Keep</button>
+               <button class="btn ghost small" data-drop="${esc(e.a)}" data-pr="${esc(pr)}">Discard</button>`:""}
+      </div>`).join("")}</div></div>`).join("")
+      :`<p class="note" style="margin-top:12px">Nothing yet.</p>`}
+  </div>`;})()}
+  <div class="card">
+    <div class="eyebrow" style="margin-bottom:10px">Added prompts (${S.custom.length})</div>
+    ${S.custom.length?S.custom.map(p=>`<div class="qrow">
+      <span class="pill ${CATS[p.cat].cls}">${CATS[p.cat].label}</span>
+      <div class="t"><strong>${esc(p.prompt)}</strong><br><span class="muted">${p.answers.length} answers · ${esc(p.answers.slice(0,4).map(a=>a.a).join(", "))}${p.answers.length>4?"…":""}</span></div>
+      ${can?`<button class="btn ghost small" data-del="${esc(p.id||"")}">Remove</button>`:""}
+    </div>`).join(""):`<p class="note">Nothing added yet.</p>`}
+  </div>
+  <div class="card">
+    <div class="eyebrow" style="margin-bottom:10px">Built-in prompts (${PROMPTS.length})</div>
+    ${Object.entries(CATS).map(([k,c2])=>`<details style="margin-bottom:8px"><summary>${c2.label} · ${PROMPTS.filter(p=>p.cat===k).length}</summary>
+      ${PROMPTS.filter(p=>p.cat===k).map(p=>`<div class="qrow"><div class="t"><strong>${esc(p.prompt)}</strong>
+        <div class="catch" style="margin-top:7px">${p.answers.map(a=>`<span class="ans ${a.tier}" style="font-size:11px;padding:3px 7px;animation:none">${esc(a.a)}</span>`).join("")}</div></div></div>`).join("")}
+    </details>`).join("")}
+  </div>`;
+  if(can){
+    document.getElementById("saveSet").onclick=saveSettings;
+    document.getElementById("resetSet").onclick=()=>{
+      Object.entries(DEFAULTS).forEach(([k,v])=>{
+        const i=document.getElementById("set-"+k); if(!i) return;
+        if(i.type==="checkbox") i.checked=!!v; else i.value=v;
+      });
+      saveSettings();
+    };
+    const sp=document.getElementById("saveP"); if(sp) sp.onclick=savePrompt;
+    const sx=document.getElementById("saveEx"); if(sx) sx.onclick=saveExtras;
+    el.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>delPrompt(b.dataset.del));
+    el.querySelectorAll("[data-keep]").forEach(b=>b.onclick=()=>keepRefAnswer(b.dataset.pr,b.dataset.keep));
+    el.querySelectorAll("[data-drop]").forEach(b=>b.onclick=()=>dropRefAnswer(b.dataset.pr,b.dataset.drop));
+  }
+}
+function readSettings(){
+  const out={...DEFAULTS};
+  const lim={secs:[5,120],lives:[1,6],rounds:[1,20],busts:[1,6]};
+  const rf=document.getElementById("set-ref");
+  out.ref = rf ? (rf.checked?1:0) : S.cfg.ref;
+  Object.keys(lim).forEach(k=>{
+    const i=document.getElementById("set-"+k); if(!i) return;
+    const v=Math.round(Number(i.value));
+    out[k]=Number.isFinite(v)?Math.max(lim[k][0],Math.min(lim[k][1],v)):DEFAULTS[k];
+    i.value=out[k];
+  });
+  return out;
+}
+async function saveSettings(){
+  const msg=document.getElementById("setMsg");
+  const cfg=readSettings();
+  S.cfg=cfg;
+  if(!S.db){LS.set("cfg",cfg);msg.textContent="SAVED ON THIS DEVICE";render();return;}
+  msg.textContent="SAVING…";
+  try{
+    await S.db.doc("config/table").set({...cfg,updatedAt:new Date().toISOString()});
+    msg.textContent="SAVED";
+  }catch(e){msg.textContent=e&&e.code==="invalid_argument"?"NO PERMISSION":"COULDN'T SAVE";}
+}
+function parseLines(txt){
+  return String(txt||"").split("\n").map(l=>l.trim()).filter(Boolean).map(line=>{
+    const [a,t,al]=line.split("|").map(x=>(x||"").trim());
+    const tier=(t||"s").toLowerCase()[0];
+    return {a,tier:TIER[tier]?tier:"s",alt:al?al.split(",").map(x=>x.trim()).filter(Boolean):[]};
+  }).filter(x=>x.a);
+}
+async function saveExtras(){
+  const msg=document.getElementById("exMsg");
+  const idx=Number(document.getElementById("exSel").value);
+  const p=PROMPTS[idx];
+  const rows=parseLines(document.getElementById("exList").value);
+  if(!p||!rows.length){msg.textContent="NOTHING TO ADD";return;}
+  msg.textContent="SAVING…";
+  const list=(S.extras[p.prompt]||[]).slice();
+  let added=0;
+  for(const r of rows){
+    if(list.some(x=>x.a.toLowerCase()===r.a.toLowerCase())) continue;
+    if(BASE_ANSWERS[idx].some(x=>x.a.toLowerCase()===r.a.toLowerCase())) continue;
+    list.push(r); added++;
+  }
+  S.extras[p.prompt]=list; applyExtras();
+  if(!S.db){LS.set("extras",S.extras);msg.textContent=added+" ADDED ON THIS DEVICE";render();return;}
+  try{
+    await S.db.doc("extras/"+extraId(p.prompt)).set({
+      prompt:p.prompt, answers:list, updatedAt:new Date().toISOString()});
+    msg.textContent=added?added+" ADDED":"ALREADY THERE";
+    document.getElementById("exList").value="";
+    render();
+  }catch(e){msg.textContent=e&&e.code==="invalid_argument"?"NO PERMISSION":"COULDN'T SAVE";}
+}
+async function savePrompt(){
+  const msg=document.getElementById("saveMsg");
+  const prompt=document.getElementById("ptext").value.trim();
+  const cat=document.getElementById("pcat").value;
+  const answers=parseLines(document.getElementById("plist").value);
+  if(!prompt||answers.length<3){msg.textContent="NEEDS A PROMPT AND 3+ ANSWERS";return;}
+  if(!S.db){msg.textContent="STORAGE UNAVAILABLE HERE";return;}
+  msg.textContent="SAVING…";
+  const id="p_"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  try{
+    await S.db.collection("prompts").doc(id).set({prompt,cat,answers,createdAt:new Date().toISOString()});
+    msg.textContent="ADDED";
+    document.getElementById("ptext").value="";document.getElementById("plist").value="";
+  }catch(e){msg.textContent=e&&e.code==="invalid_argument"?"NO PERMISSION":"COULDN'T SAVE";}
+}
+async function delPrompt(id){if(S.db&&id){try{await S.db.collection("prompts").doc(id).delete();}catch(e){}}}
+
+/* ---------- wiring ---------- */
+portrait(document.getElementById("logocv"),"#3ddc97",6);
+document.getElementById("adminBtn").onclick=()=>{
+  clearInterval(S.timerId);
+  S.prevScreen=(S.screen==="round")?"between":S.screen;
+  S.screen="admin";render();
+};
+document.getElementById("backBtn").onclick=()=>{
+  S.screen=(S.prevScreen&&S.players.length)?S.prevScreen:"lobby";render();
+};
+render();
+
+(async function boot(){
+  try{const u=await claude.use("user");if(u) S.canEdit=await u.canEdit();}catch(e){}
+  initReferee();
+  try{
+    const db=await claude.use("db");
+    if(db){
+      S.db=db;
+      db.doc("config/table").onSnapshot(snap=>{
+        const v=snap.exists?snap.data()||{}:{};
+        const lim={secs:[5,120],lives:[1,6],rounds:[1,20],busts:[1,6]};
+        const next={...DEFAULTS};
+        Object.keys(lim).forEach(k=>{
+          const n=Math.round(Number(v[k]));
+          if(Number.isFinite(n)) next[k]=Math.max(lim[k][0],Math.min(lim[k][1],n));
+        });
+        if(v.ref!==undefined) next.ref=v.ref?1:0;
+        S.cfg=next;
+        if(S.screen==="lobby"||S.screen==="admin") render();
+      },()=>{});
+      db.collection("extras").onSnapshot(snap=>{
+        const next={};
+        snap.docs.forEach(d=>{
+          const v=d.data()||{};
+          const key=String(v.prompt||"");
+          const list=(Array.isArray(v.answers)?v.answers:[]).map(x=>({
+            a:String(x.a||""),tier:TIER[x.tier]?x.tier:"s",
+            alt:Array.isArray(x.alt)?x.alt.map(String):[]
+          })).filter(x=>x.a);
+          if(key&&list.length) next[key]=list;
+        });
+        S.extras=next; applyExtras();
+        if(S.screen==="lobby"||S.screen==="admin") render();
+      },()=>{});
+      db.collection("prompts").onSnapshot(snap=>{
+        S.custom=snap.docs.map(d=>{
+          const v=d.data()||{};
+          const answers=(Array.isArray(v.answers)?v.answers:[]).map(x=>({
+            a:String(x.a||""),tier:TIER[x.tier]?x.tier:"s",
+            alt:Array.isArray(x.alt)?x.alt.map(String):[]
+          })).filter(x=>x.a);
+          return {id:d.id,cat:CATS[v.cat]?v.cat:"science",prompt:String(v.prompt||""),answers};
+        }).filter(p=>p.prompt&&p.answers.length>=3);
+        if(S.screen==="lobby"||S.screen==="admin") render();
+      },()=>{});
+    }
+  }catch(e){}
+  /* no Claude runtime (a plain web host): fall back to this browser */
+  if(!S.db){
+    if(urlAdmin()) S.canEdit=true;
+    S.cfg={...DEFAULTS,...(LS.get("cfg",{})||{})};
+    S.extras=LS.get("extras",{})||{};
+    applyExtras();
+  }
+  if(S.screen==="lobby"||S.screen==="admin") render();
+})();
+
+/* ===================== multiplayer =====================
+   One table, several phones, no server of our own.
+
+   The host's browser IS the game. It owns the clock, the turn order, the
+   answer sheet and the referee; a guest's phone is only a controller that
+   sends what someone typed and draws whatever the host last told it.
+   That means the transport never has to understand the game — it only has
+   to carry messages — so it sits behind this little adapter and can be
+   swapped for anything (WebRTC today, a websocket later) without the game
+   noticing.                                                               */
+
+const NET={
+  tx:null,            /* the transport in use            */
+  links:{},           /* host: peer id -> channel        */
+  up:null,            /* guest: channel to the host      */
+  code:"",
+  me:""
+};
+
+/* ---- transport 1: WebRTC through PeerJS, no backend of our own ---- */
+const RTC={
+  name:"webrtc",
+  available(){ return typeof Peer!=="undefined"; },
+  /* the host parks on a well-known id so the code alone is enough to find it */
+  listen(code,h){
+    const peer=new Peer("puffer-"+code,{debug:0});
+    let dead=false;
+    NET.peer=peer;                       /* kept for diagnostics and reconnect */
+    peer.on("open",()=>h.onReady&&h.onReady());
+    /* A table sits open while people wander over with their drinks, and the
+       signalling socket times out long before they arrive. Dropping it costs
+       nothing to the phones already playing — their channels are direct — but
+       it quietly makes the code stop working for anyone still to join. So
+       climb back on, and keep the code on screen while we do.               */
+    peer.on("disconnected",()=>{
+      if(dead||peer.destroyed) return;
+      setTimeout(()=>{ if(!dead&&!peer.destroyed){ try{peer.reconnect();}catch(e){} } },1200);
+    });
+    /* Most errors here are about ONE guest, not the table: a phone that gave
+       up mid-handshake raises peer-unavailable on the host. Only the ones that
+       really mean "no table" should wipe the code off the screen.           */
+    peer.on("error",e=>{
+      const t=String(e&&e.type);
+      if(t==="unavailable-id") return h.onError&&h.onError("That code is already in use — try another.");
+      if(t==="network"||t==="server-error"||t==="socket-error"||t==="socket-closed"){
+        if(dead||peer.destroyed) return;
+        setTimeout(()=>{ if(!dead&&!peer.destroyed&&peer.disconnected){ try{peer.reconnect();}catch(e2){} } },1200);
+        return;
+      }
+      if(t==="browser-incompatible")
+        return h.onError&&h.onError("This browser cannot host a table. Try Chrome, Edge or Safari.");
+      /* peer-unavailable, and anything else about a single connection: ignore */
+    });
+    peer.on("connection",c=>{
+      c.on("open",()=>h.onPeer&&h.onPeer(wrap(c)));
+    });
+    return ()=>{dead=true;try{peer.destroy();}catch(e){}};
+  },
+  connect(code,h){
+    const peer=new Peer({debug:0});
+    let done=false;
+    peer.on("open",()=>{
+      const c=peer.connect("puffer-"+code,{reliable:true});
+      /* If the code were wrong the server says so at once (peer-unavailable,
+         below). Reaching here means the table WAS found and the two browsers
+         are still negotiating a route, which on a slow phone or a busy network
+         takes a while — so wait properly, and don't accuse them of a typo.  */
+      const t=setTimeout(()=>{if(!done){done=true;h.onError&&h.onError(
+        "Found the table, but could not open a direct connection. If you are not on the same wifi as the host, that is usually why."
+      );}},30000);
+      c.on("open",()=>{done=true;clearTimeout(t);h.onOpen&&h.onOpen(wrap(c));});
+      c.on("error",()=>{if(!done){done=true;clearTimeout(t);h.onError&&h.onError("Could not join that table.");}});
+    });
+    peer.on("error",e=>{
+      if(done) return;
+      const t=String(e&&e.type);
+      if(t==="peer-unavailable"){
+        done=true;
+        return h.onError&&h.onError("No table with that code. Check the letters with whoever is hosting.");
+      }
+      if(t==="browser-incompatible"){
+        done=true;
+        return h.onError&&h.onError("This browser cannot join a table. Try Chrome, Edge or Safari.");
+      }
+      if(t==="network"||t==="server-error"||t==="socket-error"||t==="socket-closed"){
+        done=true;
+        return h.onError&&h.onError("Could not reach the signalling server. Check the connection and try again.");
+      }
+    });
+    return ()=>{try{peer.destroy();}catch(e){}};
+  }
+};
+function wrap(c){
+  return {
+    id:c.peer,
+    send(o){ try{c.send(o);}catch(e){} },
+    onData(fn){ c.on("data",d=>{ try{fn(typeof d==="string"?JSON.parse(d):d);}catch(e){} }); },
+    onClose(fn){ c.on("close",fn); c.on("error",fn); },
+    close(){ try{c.close();}catch(e){} }
+  };
+}
+
+/* ---- transport 2: an in-page loopback, so the whole thing is testable ---- */
+const LOOP={
+  name:"loop", tables:{},
+  available(){ return true; },
+  listen(code,h){
+    LOOP.tables[code]=h;
+    setTimeout(()=>h.onReady&&h.onReady(),0);
+    return ()=>{ delete LOOP.tables[code]; };
+  },
+  connect(code,h){
+    const t=LOOP.tables[code];
+    if(!t){ setTimeout(()=>h.onError&&h.onError("No table with that code."),0); return ()=>{}; }
+    const a={fns:[],closers:[]}, b={fns:[],closers:[]};
+    const mk=(mine,theirs,id)=>({
+      id,
+      send(o){ setTimeout(()=>theirs.fns.forEach(f=>f(JSON.parse(JSON.stringify(o)))),0); },
+      onData(fn){ mine.fns.push(fn); },
+      onClose(fn){ mine.closers.push(fn); },
+      close(){ setTimeout(()=>theirs.closers.forEach(f=>f()),0); }
+    });
+    const guestId="loop"+Math.random().toString(36).slice(2,7);
+    setTimeout(()=>{ h.onOpen&&h.onOpen(mk(a,b,"host")); t.onPeer&&t.onPeer(mk(b,a,guestId)); },0);
+    return ()=>{};
+  }
+};
+
+const pickTx = ()=> (RTC.available()?RTC:LOOP);
+const newCode = ()=>{ let s="",A="ABCDEFGHJKLMNPQRSTUVWXYZ";
+  for(let i=0;i<4;i++) s+=A[(Math.random()*A.length)|0]; return s; };
+
+/* ---------------- host ---------------- */
+function netHost(name){
+  S.mode="host"; S.myName=name; S.screen="host";
+  S.seats=[]; S.netErr=""; S.netReady=false;
+  NET.code=newCode(); NET.tx=pickTx();
+  render();
+  NET.stop=NET.tx.listen(NET.code,{
+    onReady(){ S.netReady=true; render(); },
+    onError(msg){ S.netErr=msg; render(); },
+    onPeer(ch){
+      NET.links[ch.id]=ch;
+      ch.onData(msg=>onGuestMessage(ch,msg));
+      ch.onClose(()=>{
+        delete NET.links[ch.id];
+        const seat=S.seats.find(s=>s.id===ch.id);
+        if(seat) seat.gone=true;
+        const p=S.players&&S.players.find(x=>x.id===ch.id);
+        if(p) p.gone=true;
+        render();
+      });
+    }
+  });
+}
+function onGuestMessage(ch,msg){
+  if(!msg||typeof msg!=="object") return;
+  if(msg.t==="hello"){
+    const nm=String(msg.name||"Guest").slice(0,16);
+    if(!S.seats.some(s=>s.id===ch.id)){
+      if(S.seats.length>=5){ ch.send({t:"full"}); return; }
+      S.seats.push({id:ch.id,name:nm});
+    }
+    ch.send({t:"seated",id:ch.id,code:NET.code});
+    render();
+    return;
+  }
+  if(msg.t==="answer" && S.screen==="round"){
+    submitRemote(ch.id,String(msg.text||"").slice(0,60));
+  }
+}
+function netBroadcast(o){ Object.values(NET.links).forEach(c=>c.send(o)); }
+
+/* what a phone needs to draw its controller — small, and sent on every change */
+function netPush(){
+  if(S.mode!=="host"||!Object.keys(NET.links).length) return;
+  const cur=(S.screen==="round")?currentPlayer():null;
+  netBroadcast({t:"state",
+    screen:S.screen,
+    round:S.roundIdx, rounds:S.cfg.rounds,
+    prompt:S.prompt?S.prompt.prompt:"", cat:S.prompt?S.prompt.cat:"",
+    turn:cur?cur.id:"", turnName:cur?cur.name:"",
+    ends:(S.screen==="round"&&cur)?S.turnEnds:0,
+    found:S.found.length, busts:S.busts, maxBusts:S.cfg.busts,
+    fb:S.feedback?{kind:S.feedback.kind,html:S.feedback.html,key:S.feedback.key}:null,
+    players:S.players?S.players.map(p=>({id:p.id,name:p.name,score:p.score,lives:p.lives,
+                                         color:p.color,shape:p.shape,gone:!!p.gone})):[]
+  });
+}
+
+function hostLobbyView(el){
+  const url=location.href.split("#")[0].split("?")[0];
+  el.innerHTML=`
+  <div class="card">
+    <div class="eyebrow">Hosting</div>
+    <h2>Everyone joins with this code</h2>
+    ${S.netErr?`<div class="feedback bad" style="margin-top:14px">${esc(S.netErr)}</div>`:""}
+    <div class="codebox">${S.netReady?NET.code.split("").map(c=>`<span>${c}</span>`).join(""):`<span class="dim">····</span>`}</div>
+    <p class="note">${S.netReady
+      ? `On their own phone they open this page, tap <strong>Join a table</strong> and type those four letters. Keep this tab open — this screen is running the game.`
+      : `Opening the table…`}</p>
+    <p class="note px" style="margin-top:10px">${esc(url)}</p>
+  </div>
+  <div class="card">
+    <div class="eyebrow" style="margin-bottom:12px">At the bench (${S.seats.length+1}/6)</div>
+    <div class="seatlist">
+      <div class="seat"><strong>${esc(S.myName)}</strong><span>you, hosting</span></div>
+      ${S.seats.map(s=>`<div class="seat ${s.gone?"gone":""}"><strong>${esc(s.name)}</strong><span>${s.gone?"dropped out":"ready"}</span></div>`).join("")}
+      ${Array.from({length:Math.max(0,5-S.seats.length)},()=>`<div class="seat empty"><strong>empty</strong><span>a bot will sit here</span></div>`).join("")}
+    </div>
+    <p class="note" style="margin-top:14px">Any chair still empty when you start gets one of the bots.</p>
+    <div style="margin-top:18px;display:flex;gap:10px;flex-wrap:wrap">
+      <button class="btn go" id="goBtn">Start the round</button>
+      <button class="btn ghost" id="cancelBtn">Back</button>
+    </div>
+  </div>`;
+  document.getElementById("goBtn").onclick=()=>{
+    S.seats=S.seats.filter(s=>!s.gone);
+    netBroadcast({t:"begin"});
+    startGame(S.myName,S.seats);
+  };
+  document.getElementById("cancelBtn").onclick=()=>netQuit();
+}
+
+/* ---------------- guest ---------------- */
+function netJoin(code,name){
+  S.mode="guest"; S.myName=name; S.joinErr=""; S.joining=true;
+  NET.tx=pickTx(); NET.code=code;
+  render();
+  NET.stop=NET.tx.connect(code,{
+    onOpen(ch){
+      NET.up=ch;
+      ch.onData(msg=>onHostMessage(msg));
+      ch.onClose(()=>{ S.joinErr="The table closed."; S.screen="joining"; S.joining=false; render(); });
+      ch.send({t:"hello",name:S.myName});
+    },
+    onError(msg){ S.joinErr=msg; S.joining=false; render(); }
+  });
+}
+function onHostMessage(msg){
+  if(!msg||typeof msg!=="object") return;
+  if(msg.t==="full"){ S.joinErr="That table is full."; S.joining=false; S.screen="joining"; render(); return; }
+  if(msg.t==="seated"){ NET.me=msg.id; S.joining=false; S.screen="guest"; S.gs=null; render(); return; }
+  if(msg.t==="state"){ S.gs=msg; S.screen="guest"; render(); return; }
+  if(msg.t==="begin"){ S.screen="guest"; render(); return; }
+}
+function netSend(o){ if(NET.up) NET.up.send(o); }
+function netQuit(){
+  try{ NET.stop&&NET.stop(); }catch(e){}
+  Object.values(NET.links).forEach(c=>c.close());
+  NET.links={}; NET.up=null; NET.stop=null;
+  S.mode="solo"; S.screen="lobby"; S.gs=null; render();
+}
+
+function joinView(el){
+  el.innerHTML=`
+  <div class="card">
+    <div class="eyebrow">Join a table</div>
+    <h2>Four letters from whoever is hosting</h2>
+    ${S.joinErr?`<div class="feedback bad" style="margin-top:14px">${esc(S.joinErr)}</div>`:""}
+    <div class="stack" style="gap:12px;margin-top:16px">
+      <div class="field"><label for="jName">Your name</label>
+        <input type="text" id="jName" maxlength="16" value="${esc(S.myName||"")}" placeholder="NAME YOUR CELL"></div>
+      <div class="field"><label for="jCode">Table code</label>
+        <input type="text" id="jCode" maxlength="4" autocapitalize="characters" autocomplete="off"
+               spellcheck="false" class="codein" placeholder="ABCD"></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button class="btn go" id="jGo" ${S.joining?"disabled":""}>${S.joining?"Joining…":"Join"}</button>
+        <button class="btn ghost" id="jBack">Back</button>
+      </div>
+    </div>
+  </div>`;
+  const code=document.getElementById("jCode"), nm=document.getElementById("jName");
+  code.addEventListener("input",()=>{code.value=code.value.toUpperCase().replace(/[^A-Z]/g,"");});
+  const go=()=>{
+    const c=code.value.trim().toUpperCase();
+    if(c.length!==4){ S.joinErr="A table code is four letters."; render(); return; }
+    netJoin(c,nm.value.trim()||"Guest");
+  };
+  document.getElementById("jGo").onclick=go;
+  code.addEventListener("keydown",e=>{if(e.key==="Enter")go();});
+  document.getElementById("jBack").onclick=()=>{S.mode="solo";S.screen="lobby";render();};
+}
+
+/* the phone: whose turn it is, your own state, and one box to type in */
+let guestTick=null;
+function guestView(el){
+  const g=S.gs;
+  if(!g){
+    el.innerHTML=`<div class="card"><div class="eyebrow">Joined</div>
+      <h2>You are at the table</h2>
+      <p class="note">Waiting for the host to start the round. Keep this page open.</p>
+      <div style="margin-top:18px"><button class="btn ghost" id="gQuit">Leave</button></div></div>`;
+    document.getElementById("gQuit").onclick=netQuit;
+    return;
+  }
+  const mine=g.turn===NET.me;
+  const me=g.players.find(p=>p.id===NET.me);
+  const over=g.screen==="final";
+  el.innerHTML=`
+  <div class="card">
+    <div class="eyebrow">${over?"Final count":`Round ${g.round}/${g.rounds} · ${g.found} caught · ${g.busts}/${g.maxBusts} lysed`}</div>
+    <h2 style="font-size:19px;line-height:1.4">${esc(g.prompt||"…")}</h2>
+    ${over?"":`<div class="turnline ${mine?"mine":""}">${mine?"YOUR TURN — TYPE ONE":esc((g.turnName||"…").toUpperCase())+" IS UP"}</div>
+    <div class="gbar" id="gbar">${Array.from({length:20},()=>"<i></i>").join("")}</div>
+    <div class="answerbar" style="margin-top:14px">
+      <input type="text" id="gIn" autocomplete="off" autocapitalize="off" spellcheck="false"
+             ${mine?"":"disabled"} placeholder="${mine?"TYPE AN ANSWER":"WAIT YOUR TURN"}">
+      <button class="btn go" id="gBtn" ${mine?"":"disabled"}>Send</button>
+    </div>`}
+    <div id="gfb">${g.fb?`<div class="feedback ${g.fb.kind}">${g.fb.html}</div>`:""}</div>
+  </div>
+  <div class="card">
+    <div class="eyebrow" style="margin-bottom:10px">The dish</div>
+    <table><thead><tr><th>Cell</th><th>Viability</th><th class="sc" style="text-align:right">Score</th></tr></thead><tbody>
+    ${g.players.slice().sort((a,b)=>b.score-a.score).map(p=>`<tr class="${p.id===NET.me?"me":""}">
+      <td>${esc(p.name)}${p.id===NET.me?" (you)":""}${p.gone?" <span class='muted'>· gone</span>":""}</td>
+      <td>${p.lives>0?"■".repeat(p.lives):"<span class='muted'>lysed</span>"}</td>
+      <td class="sc">${p.score}</td></tr>`).join("")}
+    </tbody></table>
+    <div style="margin-top:16px"><button class="btn ghost small" id="gQuit">Leave the table</button></div>
+  </div>`;
+  document.getElementById("gQuit").onclick=netQuit;
+  if(!over){
+    const inp=document.getElementById("gIn"), btn=document.getElementById("gBtn");
+    const send=()=>{
+      const v=inp.value.trim(); if(!v||!mine) return;
+      inp.value=""; inp.disabled=true; btn.disabled=true;
+      netSend({t:"answer",text:v});
+    };
+    btn.onclick=send;
+    inp.addEventListener("keydown",e=>{if(e.key==="Enter")send();});
+    if(mine) setTimeout(()=>inp.focus(),30);
+    /* the phone runs its own countdown off the host's end time, so the bar is
+       smooth without a message every frame */
+    clearInterval(guestTick);
+    const bar=document.getElementById("gbar");
+    guestTick=setInterval(()=>{
+      if(!document.body.contains(bar)){clearInterval(guestTick);return;}
+      const total=Math.max(1,(g.ends-Date.now())/1000);
+      const frac=Math.max(0,Math.min(1,total/ (S.cfg.secs||25)));
+      const lit=frac*20;
+      [...bar.children].forEach((b,i)=>{
+        const on=i<lit;
+        b.className=on?(frac<.25?"on crit":frac<.5?"on warn":"on"):"";
+      });
+    },90);
+  }
+}
+</script>
