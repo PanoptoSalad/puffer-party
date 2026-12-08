@@ -1494,11 +1494,30 @@ function drawRoomStatic(px){
   for(let i=0;i<5;i++) px(24+i*18,4,14,8, i%2?"#1f2b38":"#243240");
   /* whiteboard: last week's pathway, never rubbed out */
   px(96,40,96,30,"#1a242f"); px(96,40,96,1,C.steelL); px(96,69,96,1,"#0a1017");
+  /* left: a pathway, three nodes and arrows down to a blunt conclusion */
   px(99,46,20,1,"#51708a"); px(99,50,30,1,"#51708a"); px(99,54,14,1,"#51708a");
-  px(134,47,22,1,"#3d8f72"); px(134,51,16,1,"#3d8f72");
-  for(let i=0;i<7;i++) px(160+i*3,58-Math.abs(3-i)*2,2,2,"#8a6a3a");
   px(122,48,1,6,"#51708a"); px(120,53,5,1,"#51708a");
+  px(101,58,3,3,"#3d8f72"); px(108,58,3,3,"#3d8f72"); px(115,58,3,3,"#3d8f72");
+  px(105,59,2,1,"#2f6d58"); px(112,59,2,1,"#2f6d58");
+  px(101,64,16,1,"#51708a"); px(116,63,1,3,"#51708a");
+  /* middle: a dose-response curve with its axes */
+  px(133,44,1,20,"#44637c"); px(133,63,24,1,"#44637c");
+  for(let i=0;i<22;i++){
+    const k=i/21, yy=63-Math.round(17/(1+Math.exp(-(k-.5)*9)));
+    px(134+i,yy,1,1,"#3d8f72");
+    if(i%6===2) px(134+i,yy-2,1,1,"#8a6a3a");
+  }
+  px(136,46,10,1,"#2d4456");
+  /* right: a gel, four lanes, one band missing */
+  px(160,42,22,16,"#121c26"); px(160,42,22,1,"#2a3a4a");
+  for(let L=0;L<4;L++){
+    px(162+L*5,44,3,1,"#395a72");
+    if(L!==2) px(162+L*5,48+L,3,2,"#7f9fb5");
+    px(162+L*5,53,3,1,"#2f4a5e");
+  }
   px(178,44,8,8,"#2a3a4a"); px(180,46,4,4,"#1a242f");
+  /* a marker on the tray */
+  px(99,67,7,2,"#8a3a4a"); px(106,67,2,2,"#2a3a4a");
   /* fume hood sash, far left */
   px(0,36,72,34,"#16202b"); px(0,36,72,2,C.steel);
   px(4,40,64,22,"#0f1821"); px(4,40,64,1,"#2e4254");
@@ -1506,6 +1525,13 @@ function drawRoomStatic(px){
   px(24,52,10,8,"#1f2b38"); px(26,48,2,4,C.glass);
   px(44,44,3,16,"#2a3a4a"); px(50,50,8,10,"#1f2b38");
   px(0,62,72,2,C.steel);
+  drawWindow(px);
+  drawBackCounter(px);
+  drawLamp(px);
+  /* conduit along the top of the wall, and a cable dropping to the hood */
+  px(0,24,20,2,"#1a2430"); px(0,24,20,1,"#26323f");
+  px(116,16,74,2,"#1a2430"); px(116,16,74,1,"#26323f");
+  for(let x=120;x<188;x+=12) px(x,18,2,2,"#16202b");
   /* floor + perspective tiles */
   px(0,WALL,W,H-WALL,C.floor);
   for(let i=1;i<9;i++){const y=WALL+i*i*1.7; if(y<H) px(0,y,W,1,C.tile);}
@@ -1515,6 +1541,64 @@ function drawRoomStatic(px){
       px(140+i*26*(0.35+k*1.5),y,1,1,C.tile);
     }
   }
+  /* a floor drain, and the cable the centrifuge trails back to the wall */
+  disc(px,34,H-20,5,"#0a1017"); disc(px,34,H-20,4,"#131d26");
+  for(let k=-3;k<=3;k++) px(31,H-22+k,7,1, (k+3)%2?"#0a1017":"#1a2731");
+  for(let x=22;x<76;x++) px(x,118+Math.sin((x-22)/9)*3,1,1,"#0a1118");
+  /* a wheeled stool, pushed out of the way */
+  px(236,150,2,10,C.steelD); px(230,160,14,2,C.steelD);
+  ellipse(px,237,148,9,4,"#263644"); ellipse(px,237,147,8,3,"#31465a");
+  px(229,161,2,2,"#16202b"); px(243,161,2,2,"#16202b");
+}
+/* a window onto the city — the only thing in here that is not equipment */
+const WIN={x:200,y:34,w:46,h:20};
+function drawWindow(px){
+  const {x,y,w,h}=WIN, base=y+h;
+  px(x-2,y-2,w+4,h+4,"#0c141d");
+  px(x-2,y-2,w+4,1,C.steel); px(x-2,base+1,w+4,1,"#0a1017");
+  px(x,y,w,h,"#0a1623");
+  for(let i=0;i<12;i++)                                  /* stars */
+    px(x+2+Math.floor(rnd(i*5+1)*(w-4)), y+1+Math.floor(rnd(i*9+2)*(h*.45)),1,1, i%3?"#17293a":"#2d4a60");
+  disc(px,x+w-8,y+5,3,"#1e3344"); disc(px,x+w-7,y+5,2,"#2d4e66");
+  /* skyline: lit windows thin out towards the top */
+  [[1,9],[6,14],[11,7],[15,19],[21,11],[26,16],[31,8],[35,13],[40,10]]
+    .forEach(([bx,bh],i)=>{
+      const bw=i%2?4:5;
+      px(x+bx,base-bh,bw,bh,"#0e1c29");
+      for(let wy=base-bh+2;wy<base-1;wy+=3)
+        for(let wx=x+bx+1;wx<x+bx+bw-1;wx+=2)
+          if(rnd(wx*3+wy*7)>.52) px(wx,wy,1,1, rnd(wx+wy)>.7?"#3b5a74":"#24394c");
+    });
+  px(x+Math.floor(w/2),y,1,h,"#111e2a");                 /* mullions */
+  px(x,y+Math.floor(h/2),w,1,"#111e2a");
+}
+/* the counter behind the table, with the quiet machines on it */
+function drawBackCounter(px){
+  px(192,70,88,4,C.bench); px(192,70,88,1,C.steelL); px(192,74,88,2,C.steelD);
+  /* incubator, door shut, one light on */
+  px(198,56,24,14,"#1b2733"); px(198,56,24,1,C.steelL);
+  px(201,59,17,9,"#0e1720"); px(201,59,17,1,"#2b3f50");
+  px(203,61,6,1,"#1b2a38"); px(203,64,9,1,"#1b2a38");
+  px(219,60,2,2,C.led); px(219,64,2,2,"#2a1a16");
+  /* microscope */
+  px(252,58,3,12,C.steelD); px(249,68,10,2,C.steelD);
+  px(251,56,6,3,C.steelL); px(254,59,1,5,C.steelD);
+  px(248,53,5,3,C.steelD); px(249,50,3,3,C.steelD);
+  /* a leaning stack of dishes */
+  for(let k=0;k<4;k++) ellipse(px,234+(k%2),68-k*2,6,2, k%2?"#223040":"#2b3b4b");
+  /* tip boxes */
+  px(226,62,8,8,"#1f2b38"); px(226,62,8,1,"#35506a");
+  for(let r=0;r<3;r++) for(let c2=0;c2<3;c2++) px(227+c2*2,64+r*2,1,1,"#0d141c");
+}
+/* the lamp that explains the pool of light on the bench */
+function drawLamp(px){
+  /* kept above the reagent shelf: down among the bottles it read as a label,
+     and being the brightest thing in the room it pulled the eye off the bench */
+  px(TBL_X-1,0,2,6,"#1b2733");
+  px(TBL_X-16,6,32,3,C.steelD); px(TBL_X-16,6,32,1,C.steelL);
+  px(TBL_X-13,9,26,1,"#8f8763");
+  px(TBL_X-13,10,26,1,"#4b4833");
+  px(TBL_X-16,6,1,4,"#101922"); px(TBL_X+15,6,1,4,"#101922");
 }
 function drawSideBench(px,x,w,y){
   px(x,y,w,4,C.bench); px(x,y,w,1,C.steelL); px(x,y+4,w,2,C.steelD);
@@ -1534,31 +1618,47 @@ function drawCentrifuge(px,x,y,t){
     for(let r=2;r<=6;r++) px(x+14+Math.cos(a)*r, y-11+Math.sin(a)*r,1,1, k%2?C.steelL:"#45627a");
   }
   disc(px,x+14,y-11,2,C.steelL);
-  px(x+26,y-16,8,6,"#0f1720");
-  px(x+27,y-15,2,1,(Math.floor(t/320)%2)?C.led:"#17493a");
-  px(x+31,y-15,2,1,C.led2);
-  px(x+27,y-13,6,1,"#1d2b38");
+  /* a speed readout that drifts as the rotor settles */
+  px(x+23,y-17,12,8,"#0b1118"); px(x+23,y-17,12,1,"#1d2b38");
+  const spd=Math.abs(Math.round(Math.sin(t/2600)*3))+11;
+  for(let d=0;d<3;d++){
+    const v=[1,(spd>>1)&7,spd&7][d];
+    for(let s=0;s<3;s++) px(x+24+d*4, y-15+s*2, 3,1, (v>>s&1)?C.led:"#113327");
+  }
+  px(x+24,y-9,2,1,(Math.floor(t/320)%2)?C.led:"#17493a");
+  px(x+32,y-9,2,1,C.led2);
+  /* the lid clamp and a vent slot */
+  px(x+2,y-21,8,2,C.steelL); px(x+2,y-22,3,1,C.steelD);
+  for(let k=0;k<4;k++) px(x+5+k*3,y-4,2,2,"#16202b");
   px(x,y,36,2,"#0a1017");
 }
 /* orbital shaker: platform traces a small circle, flasks ride along */
-function drawFlask(px,x,y,c){
+function drawFlask(px,x,y,c,tilt,t,seed){
   px(x+2,y-10,2,4,C.glass);
   px(x+1,y-6,4,1,C.glass);
   px(x,y-5,6,1,C.glass);
   px(x,y-4,1,4,C.glass); px(x+5,y-4,1,4,C.glass);
   px(x,y,6,1,C.glass);
   px(x+1,y-3,4,3,c);
+  /* the culture rides up the side it is thrown against */
+  if(tilt>0) px(x+4,y-4,1,1,c); else if(tilt<0) px(x+1,y-4,1,1,c);
+  px(x+1,y-3,4,1,shade(c,1.35));                     /* meniscus */
+  /* a bubble or two working their way up */
+  const b=(t/90+seed*7)%14;
+  if(b<3) px(x+2+(seed%2),y-1-Math.floor(b),1,1,shade(c,1.6));
 }
 function drawShaker(px,x,y,t){
   px(x,y-10,40,10,C.steel);
   px(x+1,y-9,38,8,C.steelD);
   px(x+2,y-4,6,2,"#0f1720"); px(x+3,y-3,1,1,C.amber);
-  const ox=Math.round(Math.cos(t/130)*2.2), oy=Math.round(Math.sin(t/130)*1.2);
+  const ph=t/130, ox=Math.round(Math.cos(ph)*2.2), oy=Math.round(Math.sin(ph)*1.2);
+  const tilt=Math.cos(ph)>.4?1:Math.cos(ph)<-.4?-1:0;
   px(x+2+ox,y-14+oy,36,4,C.steelL);
   px(x+2+ox,y-11+oy,36,1,C.steelD);
-  drawFlask(px,x+7+ox,y-14+oy,"#3ddc97");
-  drawFlask(px,x+19+ox,y-14+oy,"#ffcc4d");
-  drawFlask(px,x+31+ox,y-14+oy,"#4bd0e8");
+  for(let k=0;k<3;k++) px(x+4+k*12+ox,y-15+oy,2,1,C.steelD);   /* clamps */
+  drawFlask(px,x+7+ox,y-14+oy,"#3ddc97",tilt,t,0);
+  drawFlask(px,x+19+ox,y-14+oy,"#ffcc4d",tilt,t,1);
+  drawFlask(px,x+31+ox,y-14+oy,"#4bd0e8",tilt,t,2);
   px(x,y,40,2,"#0a1017");
 }
 /* the round bench everyone sits at */
@@ -1578,8 +1678,24 @@ function drawTableStatic(px){
   px(TBL_X-14,TBL_Y-6,20,7,C.steelD);
   px(TBL_X-14,TBL_Y-6,20,1,C.steelL);
   const tub=["#ff8fc8","#3ddc97","#4bd0e8","#ffcc4d"];
-  for(let i=0;i<4;i++){px(TBL_X-12+i*5,TBL_Y-11,3,6,"#1b2634");px(TBL_X-12+i*5,TBL_Y-9,3,4,tub[i]);}
+  for(let i=0;i<4;i++){
+    px(TBL_X-12+i*5,TBL_Y-11,3,6,"#1b2634");
+    px(TBL_X-12+i*5,TBL_Y-9,3,4,tub[i]);
+    px(TBL_X-12+i*5,TBL_Y-11,3,1,"#43596e");          /* cap */
+  }
   px(TBL_X+12,TBL_Y-4,5,5,C.steelD);
+  /* an open notebook, somebody's handwriting gone cold */
+  px(TBL_X-46,TBL_Y+3,18,8,"#2c3945"); px(TBL_X-46,TBL_Y+3,18,1,"#4e647a");
+  px(TBL_X-37,TBL_Y+3,1,8,"#18222c");
+  px(TBL_X-44,TBL_Y+5,6,1,"#43586c"); px(TBL_X-44,TBL_Y+7,7,1,"#43586c");
+  px(TBL_X-35,TBL_Y+5,5,1,"#43586c"); px(TBL_X-35,TBL_Y+8,6,1,"#43586c");
+  /* a pipette put down mid-thought */
+  for(let k=0;k<11;k++) px(TBL_X-26+k,TBL_Y+13-Math.floor(k*.35),1,1, k<3?"#8fb3c6":k<9?"#45607a":"#2b3d4d");
+  /* a stack of dishes nobody has cleared */
+  for(let k=0;k<3;k++) ellipse(px,TBL_X+44,TBL_Y+5-k*2,8,3, k%2?"#223040":"#2b3b4b");
+  /* cold coffee, the one thing here that is not sterile */
+  px(TBL_X+28,TBL_Y-6,7,7,"#2b3d4d"); px(TBL_X+28,TBL_Y-6,7,1,"#53697d");
+  px(TBL_X+29,TBL_Y-5,5,2,"#3b2a1d"); px(TBL_X+35,TBL_Y-4,2,1,"#2b3d4d");
 }
 /* the burner flicks, so it is drawn live on top of the baked bench */
 function drawFlame(px,t){
@@ -1686,12 +1802,35 @@ function cellBody(px,x,y,rr,color){
   disc(px,x,y,rr,shade(color,.42));
   disc(px,x,y,rr-1,color);
   disc(px,x-1,y-1,rr-4,shade(color,1.22));
+  /* a thin rim of light up the top-left, so it reads as a sphere and not a disc */
+  if(rr>=5) for(let a=2.5;a<4.9;a+=.2)
+    px(x+Math.cos(a)*(rr-1.2),y+Math.sin(a)*(rr-1.2),1,1,shade(color,1.5));
 }
 function cellNucleus(px,x,y,rr,color,lobed){
   const nr=Math.max(2,Math.round(rr*.34));
   disc(px,x+1,y+2,nr,shade(color,.46));
   if(lobed){disc(px,x-2,y+1,Math.max(2,nr-1),shade(color,.46));px(x-2,y+1,1,1,shade(color,.26));}
-  px(x+1,y+2,1,1,shade(color,.28));
+  px(x+1,y+2,1,1,shade(color,.28));                     /* nucleolus */
+  if(nr>=3){                                            /* a little chromatin */
+    px(x,y+1,1,1,shade(color,.34));
+    px(x+2,y+3,1,1,shade(color,.34));
+    px(x+2,y+1,1,1,shade(color,.58));                   /* envelope catching the light */
+  }
+}
+/* Mitochondria and vesicles, placed out at half-radius so they never sit on
+   the nucleus. Six of these are on screen at once, so it stays to ~12 pixels. */
+function cellGuts(px,x,y,rr,color,t,phase){
+  if(rr<6) return;
+  const dark=shade(color,.6), mid=shade(color,.76);
+  for(let k=0;k<2;k++){
+    const a=phase+k*2.4+t/3400;
+    const mx=Math.round(x+Math.cos(a)*rr*.56), my=Math.round(y+Math.sin(a)*rr*.48);
+    px(mx,my,3,1,dark); px(mx,my+1,3,1,mid); px(mx+1,my,1,1,shade(color,.48));
+  }
+  for(let k=0;k<3;k++){
+    const a=-phase+k*2.1-t/5200;
+    px(x+Math.cos(a)*rr*.7, y+Math.sin(a)*rr*.62,1,1,shade(color,1.55));
+  }
 }
 const SHAPES={
   /* plain epithelial cell */
@@ -1767,6 +1906,8 @@ function drawCell(px,x,y,r,color,t,opts){
     return;
   }
   (SHAPES[opts.shape]||SHAPES.round)(px,x,y,rr,color,t);
+  /* the rod is a different body plan and has no room for them */
+  if(opts.shape!=="rod") cellGuts(px,x,y,rr,color,t,(opts.phase||0)+1.3);
 }
 /* the one doing the rounds: a cancer cell, ruffled and oversized of nucleus */
 function drawCancerCell(px,x,y,r,t){
@@ -1788,7 +1929,17 @@ function drawCancerCell(px,x,y,r,t){
   }
   disc(px,x-1,y-1,Math.max(1,rr*.3),C3);
   disc(px,x+1,y+1,Math.max(2,rr*.44),"#5d0f30");
-  px(x,y,1,1,"#2d0618"); px(x+3,y+2,1,1,"#2d0618");
+  /* the giveaway: a nucleus too big for the cell, and too many nucleoli in it */
+  px(x,y,1,1,"#2d0618"); px(x+3,y+2,1,1,"#2d0618"); px(x+1,y+3,1,1,"#2d0618");
+  px(x+2,y,1,1,"#7d2048");
+  /* mitotic spindle, every so often — it never stops dividing */
+  const mit=(t/2400)%6;
+  if(mit<1){
+    const sp=Math.round(rr*.5);
+    for(let k=-sp;k<=sp;k++) px(x+k,y+1,1,1,k%2?"#ffd2e4":"#b84b7e");
+    px(x-sp-1,y+1,1,1,"#ffd2e4"); px(x+sp+1,y+1,1,1,"#ffd2e4");
+  }
+  for(let a=2.6;a<4.8;a+=.25) px(x+Math.cos(a)*(rr*.8),y+Math.sin(a)*(rr*.8),1,1,"#ff7fb0");
 }
 
 /* Baked layers. The room, the pool of light, the bench and the corner
@@ -1847,6 +1998,8 @@ function frame(t){
   g.drawImage(B.room,0,0);
   g.drawImage(B.light,0,0);
   drawClock(px,t);
+  /* the aircraft light on the tall tower — the only thing moving out there */
+  px(WIN.x+17,WIN.y+WIN.h-20,1,1,(Math.floor(t/760)%2)?"#ff6b6b":"#2a1016");
   drawSideBench(px,0,54,96);   drawCentrifuge(px,8,96,t);
   drawSideBench(px,226,54,96); drawShaker(px,232,96,t);
   drawMotes(px,t);
@@ -2216,7 +2369,7 @@ function matchAnswer(input,answers){
 }
 
 /* ---------- state ---------- */
-const DEFAULTS={secs:25,lives:3,rounds:8,busts:2,ref:1};
+const DEFAULTS={secs:25,lives:3,rounds:8,busts:2,ref:1,bots:1};
 const S={
   screen:"lobby",players:[],order:[],turnPtr:0,roundIdx:0,
   prompt:null,found:[],busts:0,custom:[],db:null,canEdit:false,
@@ -2362,7 +2515,10 @@ function startGame(name,humans){
     .concat((humans||[]).slice(0,SEATS-1).map((h,i)=>({
       id:h.id,name:String(h.name||"Guest").slice(0,16),
       color:skins[(i+1)%skins.length].c,shape:skins[(i+1)%skins.length].s,remote:true})));
-  const fill=Math.max(0,SEATS-people.length);
+  /* with the bots switched off the table is only the people actually at it */
+  let fill=S.cfg.bots?Math.max(0,SEATS-people.length):0;
+  /* but a table of one is not a game, so playing alone still gets an opponent */
+  if(people.length+fill<2) fill=2-people.length;
   S.players=people.concat(shuffle(BOTS.slice()).slice(0,fill).map(b=>({...b})))
     .map(p=>({...p,score:0,lives:S.cfg.lives}));
   S.order=S.players.map(p=>p.id);
@@ -2842,6 +2998,12 @@ function adminView(el){
       and a real one is allowed at Deep cut and counts for the rest of the night. It does not join the
       bank on its own — you keep the ones you want, lower down this page.</span>
     </label>
+    <label class="refrow" for="set-bots">
+      <input type="checkbox" id="set-bots" ${c.bots?"checked":""} ${can?"":"disabled"}>
+      <span><strong>Sit a bot in every chair nobody takes.</strong>
+      Turn this off and the table is only the people actually at it. Playing on your own needs
+      them, so solo keeps one bot whatever this says.</span>
+    </label>
     ${can?`<div style="margin-top:16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       <button class="btn go" id="saveSet">Save settings</button>
       <button class="btn ghost" id="resetSet">Reset to defaults</button>
@@ -2928,6 +3090,8 @@ function readSettings(){
   const lim={secs:[5,120],lives:[1,6],rounds:[1,20],busts:[1,6]};
   const rf=document.getElementById("set-ref");
   out.ref = rf ? (rf.checked?1:0) : S.cfg.ref;
+  const bf=document.getElementById("set-bots");
+  out.bots = bf ? (bf.checked?1:0) : S.cfg.bots;
   Object.keys(lim).forEach(k=>{
     const i=document.getElementById("set-"+k); if(!i) return;
     const v=Math.round(Number(i.value));
@@ -2935,6 +3099,12 @@ function readSettings(){
     i.value=out[k];
   });
   return out;
+}
+/* save the settings when the admin form is not the thing being used —
+   the host lobby's bots switch, for instance */
+function persistCfg(){
+  if(!S.db){ LS.set("cfg",S.cfg); return; }
+  S.db.doc("config/table").set({...S.cfg,updatedAt:new Date().toISOString()}).catch(()=>{});
 }
 async function saveSettings(){
   const msg=document.getElementById("setMsg");
@@ -3255,6 +3425,7 @@ function netPush(){
 
 function hostLobbyView(el){
   const url=location.href.split("#")[0].split("?")[0];
+  const here=1+S.seats.filter(s=>!s.gone).length;   /* the host plus the phones */
   el.innerHTML=`
   <div class="card">
     <div class="eyebrow">Hosting</div>
@@ -3271,15 +3442,27 @@ function hostLobbyView(el){
     <div class="seatlist">
       <div class="seat"><strong>${esc(S.myName)}</strong><span>you, hosting</span></div>
       ${S.seats.map(s=>`<div class="seat ${s.gone?"gone":""}"><strong>${esc(s.name)}</strong><span>${s.gone?"dropped out":"ready"}</span></div>`).join("")}
-      ${Array.from({length:Math.max(0,5-S.seats.length)},()=>`<div class="seat empty"><strong>empty</strong><span>a bot will sit here</span></div>`).join("")}
+      ${Array.from({length:Math.max(0,5-S.seats.length)},()=>`<div class="seat empty"><strong>empty</strong><span>${S.cfg.bots?"a bot will sit here":"stays empty"}</span></div>`).join("")}
     </div>
-    <p class="note" style="margin-top:14px">Any chair still empty when you start gets one of the bots.</p>
+    <label class="refrow" for="useBots" style="margin-top:14px">
+      <input type="checkbox" id="useBots" ${S.cfg.bots?"checked":""}>
+      <span><strong>Sit a bot in every chair nobody takes.</strong>
+      ${S.cfg.bots
+        ? "Turn this off to play with only the people here."
+        : "Off — the table is just the "+(here===1?"one of you":here+" of you")+"."}</span>
+    </label>
+    ${!S.cfg.bots&&here<2?`<p class="note" style="margin-top:12px;color:var(--amber)">
+      With the bots off you need at least one other phone before you can start.</p>`:""}
     <div style="margin-top:18px;display:flex;gap:10px;flex-wrap:wrap">
-      <button class="btn go" id="goBtn">Start the round</button>
+      <button class="btn go" id="goBtn" ${(!S.cfg.bots&&here<2)?"disabled":""}>Start the round</button>
       <button class="btn ghost" id="cancelBtn">Back</button>
     </div>
   </div>`;
+  document.getElementById("useBots").onchange=e=>{
+    S.cfg.bots=e.target.checked?1:0; persistCfg(); render();
+  };
   document.getElementById("goBtn").onclick=()=>{
+    if(!S.cfg.bots&&S.seats.filter(s=>!s.gone).length<1) return;
     S.seats=S.seats.filter(s=>!s.gone);
     netBroadcast({t:"begin"});
     startGame(S.myName,S.seats);

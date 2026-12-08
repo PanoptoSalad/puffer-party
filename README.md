@@ -37,7 +37,14 @@ One screen hosts; everyone else joins on their own phone.
 - On the big screen, press **Host a table**. You get a four-letter code.
 - Everyone else opens the same URL on their phone, presses **Join a table**,
   types the code.
-- Empty chairs are filled with bots. Press **Start the round**.
+- Press **Start the round**.
+
+Empty chairs get a bot unless you say otherwise. The host screen has a switch —
+**Sit a bot in every chair nobody takes** — so a table of four real people can
+be a table of four. It is also in the admin screen, where it becomes the
+default for every game on the link. With the bots off you need at least one
+phone before the round will start; playing entirely on your own still gets you
+one opponent, because a table of one is not a game.
 
 The host's browser *is* the game — it owns the clock, the turn order and the
 answer sheet. Phones are only controllers. So:
